@@ -8,14 +8,14 @@
       name="description"
       content="LLM Sans is a font with a language model in it. As you type, the font shows the words it expects next. No script, no WebAssembly."
     />
-    <link rel="stylesheet" href="../lib/page.css?v=6" />
+    <link rel="stylesheet" href="../lib/page.css?v=7" />
     <style>
       /* The whole model arrives in this one rule. Nothing else on the page knows any words. */
       @font-face {
         font-family: 'LLM Sans';
         src:
-          url('LLMSans.woff2?v=6') format('woff2'),
-          url('LLMSans.ttf?v=6') format('truetype');
+          url('LLMSans.woff2?v=7') format('woff2'),
+          url('LLMSans.ttf?v=7') format('truetype');
       }
       .tag.font {
         background: #f4f1ea;
@@ -153,8 +153,7 @@
       .pass .g {
         background: #f4f1ea;
         color: #14130f;
-        font-style: italic;
-        font-weight: 300;
+        opacity: 0.6;
       }
       @media (max-width: 700px) {
         .pass {
@@ -172,21 +171,22 @@
       <p class="crumb"><a href="../">Gradient Decent</a> / font</p>
       <h1><span>Can a font finish your sentence?</span></h1>
       <p class="lede">
-        LLM Sans is a font with a small language model inside. As you type, it shows the words it expects next, thin and
-        slanted. It's an LLM, sans GPU, sans script, sans WebAssembly: the model is a list of contextual rules, the
+        LLM Sans is a font with a small language model inside. As you type, it shows the words it expects next,
+        see-through. It's an LLM, sans GPU, sans script, sans WebAssembly: the model is a list of contextual rules, the
         feature that lets a script font change a letter to suit its neighbours.
       </p>
       <p class="answer">
-        Yes, at about the level of a distracted toddler. It learned from five million words of children's stories and it
-        remembers four words at most, so it forgets what it was saying a lot. It's a table of which word tends to come
-        next, not a neural network. But <em>sans</em> means "without", so the name holds up: it's an LLM, sans the LLM.
+        Yes, like someone who finishes your sentences without really listening. It learned from 470 million words of
+        film dialogue and chats, and it remembers four words at most, so it forgets what it was saying a lot. It's a
+        table of which word tends to come next, not a neural network. But <em>sans</em> means "without", so the name
+        holds up: it's an LLM, sans the LLM.
       </p>
 
       <section>
         <div class="bench">
           <h2 class="big">Type in it</h2>
           <p class="section-lede">
-            The thin words are the font's guess. Start typing one and it stays, as long as you agree. Switch to
+            The faint words are the font's guess. Start typing one and it stays, as long as you agree. Switch to
             Helvetica to see what's really there.
           </p>
           <div class="row">
@@ -220,7 +220,7 @@
             <input
               class="m"
               type="text"
-              value="My mom said"
+              value="Do you want to "
               aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
@@ -228,7 +228,7 @@
             <input
               class="m"
               type="text"
-              value="I want to pl"
+              value="Nice to m"
               aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
@@ -236,7 +236,7 @@
             <input
               class="s"
               type="text"
-              value="The robot"
+              value="Let me know if you "
               aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
@@ -244,7 +244,7 @@
             <input
               class="s"
               type="text"
-              value="It was a"
+              value="Thank you so "
               aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
@@ -253,7 +253,7 @@
           <p class="note">
             Every line is a plain text box holding only what you typed. The dial is a variable font axis called WRDS,
             the same kind of thing as a weight slider. To use it in your own apps,
-            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (6.9 MB) and install it like any font.
+            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (10.4 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
             <button id="check" type="button" class="ghost">Check it</button>
@@ -293,10 +293,9 @@
           <span>the model answers</span>
           <div>
             <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i class="w">y<em>ou</em></i
-            ><i class="g">?</i>
+            ><i class="g">doing</i>
           </div>
         </div>
-        <p class="note">The last answer really is a question mark.</p>
       </section>
 
       <section>
@@ -322,7 +321,8 @@
                 If the line ends in the middle of a word, the font puts an invisible question in front of it. Rules that
                 say "after these words, the question becomes this word" answer it. They look back one to four words and
                 the longest match wins. They were counted ahead of time from
-                <a href="https://huggingface.co/datasets/roneneldan/TinyStories">TinyStories</a>.
+                <a href="https://opus.nlpl.eu/">film and TV subtitles</a> and
+                <a href="https://huggingface.co/datasets/allenai/soda">chats</a>, and the 300,000 most useful were kept.
               </p>
             </div>
           </li>
@@ -333,7 +333,8 @@
               <b>Check it against your letters.</b>
               <p>
                 If the answer starts with what you typed, answer and letters are swapped for one glyph with your part
-                solid and the rest thin. If it does not, the font falls back to the commonest word that starts that way.
+                solid and the rest faint. If it does not, the font falls back to the commonest word that starts that
+                way.
               </p>
             </div>
           </li>
@@ -343,8 +344,8 @@
             <div>
               <b>Guess what comes after.</b>
               <p>
-                It adds one question for every word on the dial and runs the same 110,000 rules again. They go left to
-                right and see their own answers, so the second guess already knows about the first.
+                It adds one question for every word on the dial and runs the same 300,000 rules again for each. They go
+                left to right and see their own answers, so the second guess already knows about the first.
               </p>
             </div>
           </li>
@@ -354,8 +355,19 @@
             <div>
               <b>Hang it on the end.</b>
               <p>
-                The thin words are zero units wide, so your cursor stays where it was. Each one is attached to the end
+                The faint words are zero units wide, so your cursor stays where it was. Each one is attached to the end
                 of the one before, the way accents stack on a letter.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="tag font">Font</span>
+            <div>
+              <b>Fake the transparency.</b>
+              <p>
+                A font can only say "ink" or "no ink". So the faint letters are cut into diagonal slivers, a bit less
+                than half of them ink, too fine to see at most sizes. Your screen blurs them into grey. Zoom in and they
+                show.
               </p>
             </div>
           </li>
@@ -398,8 +410,8 @@ sub how are question' by you.ghost;
             time. The button above does a smaller check in your browser, by comparing pixels.
           </li>
           <li>
-            <strong>It's not smart.</strong> On stories it had never seen, its guess was the right next word (or comma,
-            or full stop) 38.2% of the time.
+            <strong>It's not smart.</strong> On things people really typed to a chatbot, which it had never seen, its
+            guess was the right next word 15.3% of the time.
           </li>
           <li>
             <strong>It only sees one line.</strong> Every line is shaped by itself, so when text wraps it forgets the
@@ -444,7 +456,7 @@ sub how are question' by you.ghost;
       // plain model's answers (tools/make_font.py writes it), at one word ahead.
       window.selfTest = async () => {
         await document.fonts.load("20px 'LLM Sans'");
-        const { tests } = await (await fetch('test.json?v=6')).json();
+        const { tests } = await (await fetch('test.json?v=7')).json();
         const c = document.createElement('canvas');
         c.width = 900;
         c.height = 32;

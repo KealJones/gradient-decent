@@ -19,7 +19,7 @@ There are ten so far:
 
 | | model | what it does |
 |---|---|---|
-| [`font/`](font/) | next-word counts from 4.9 million words of [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), 110,000 rules | LLM Sans, a font you can install. As you type, it shows the words it expects next. |
+| [`font/`](font/) | which word follows which, counted from 470 million words of subtitles and [SODA](https://huggingface.co/datasets/allenai/soda) chats, 300,000 rules | LLM Sans, a font you can install. As you type, it shows the words it expects next. |
 | [`lorem/`](lorem/) | a 31K-weight attention model trained here on Cicero's *De Finibus* | You always pour lorem ipsum into a page layout; this page layout writes its own. Attention, rotary positions and a feed-forward layer as box sizes, typeset into a fake magazine. |
 | [`layout/`](layout/) | the same model as `css/` | The same babble with no arithmetic written anywhere: every number is the size of a box, and page layout does the sums. |
 | [`chat/`](chat/) | [raincandy-u/TinyChat-1776K](https://huggingface.co/raincandy-u/TinyChat-1776K) (Apache 2.0), 1.8M weights, 3 layers | Multi-turn chat at the level of a three-year-old. No world knowledge. |
@@ -247,20 +247,22 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 ## The font one
 
 [`font/`](font/) is LLM Sans: a language model stored in a font as contextual rules. As you type, it draws the words it
-expects next, thin and slanted, and finishes the one you are in the middle of. How many it shows is a variable font axis,
+expects next, see-through, and finishes the one you are in the middle of. How many it shows is a variable font axis,
 `WRDS`, from 0 to 12. No WebAssembly, no script. It isn't a neural network. It looks at the last one to four words and says
 what tended to come next. The name still holds up: *sans* means "without", so it's an LLM, sans the LLM.
 
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
   4,000 known words. The space is filed as a "ligature" so later rules can be told to look past it.
-- **A guess is an invisible glyph that gets swapped.** The font adds a question glyph, and one of 110,000 contextual
+- **A guess is an invisible glyph that gets swapped.** The font adds a question glyph, and one of 300,000 contextual
   substitutions turns it into a word: after these words, this. A shaper goes left to right and lets each step see
   earlier swaps, so each guess knows about the ones before it.
 - **Half-typed words are guessed first and checked after.** The question goes in front of the letters. If the answer
-  starts with them, a ligature of answer and letters draws your part solid and the rest thin. If not, the letters alone
+  starts with them, a ligature of answer and letters draws your part solid and the rest faint. If not, the letters alone
   become the commonest word that starts that way.
-- **The model runs twice but is stored once.** One pass is for the word being typed and one for what follows. The second
-  lookup points at the first one's tables.
+- **The model runs up to 13 times but is stored once.** One pass is for the word being typed and one for each word after it.
+  The later lookups point at the first one's tables. Rules are indexed by the last word, so each pass only tries a few.
+- **The transparency is fake.** A font can only say "ink" or "no ink", so ghosts are cut into fine diagonal slivers that a
+  screen blurs into grey. It works in any colour, and in Safari, which can't do see-through font colours that follow the text.
 - **Ghosts have no width**, so the cursor doesn't move. Each is attached to the end of the last one with mark positioning,
   the way accents stack.
 - **The axis picks which rules run.** It has no outlines to blend; it uses feature variations to swap in a rule that adds
@@ -271,22 +273,16 @@ what tended to come next. The name still holds up: *sans* means "without", so it
   the end of the line, and without this rule the new letters can't see the words. `tools/check_font.cjs` tests it.
 
 Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at five axis settings, the font drew the same words in the
-same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. On
-stories it had never seen, its guess was the right next word or punctuation mark 38.2% of the time. It is all one feature,
+same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. It learned from 470
+million words of film and TV subtitles and chats, and its guess was the right next word 15.3% of the time on things people
+really typed to a chatbot, which it had never seen. It is all one feature,
 `calt`, so `font-variant-ligatures: no-contextual` turns it into plain Inter.
 
 [llama.ttf](https://github.com/fuglede/llama.ttf) got a neural network into a font first, with a HarfBuzz WebAssembly
 feature that is off by default. [Shellvetica](https://eieio.games/shellvetica/), a Unix shell in a font, is what set
 this one off.
 
-Rebuild it in about a minute, from
-[TinyStoriesV2-GPT4-valid.txt](https://huggingface.co/datasets/roneneldan/TinyStories) and
-[Inter](https://github.com/google/fonts/tree/main/ofl/inter):
-
-```
-pip install fonttools brotli uharfbuzz
-python3 tools/make_font.py TinyStoriesV2-GPT4-valid.txt "Inter[opsz,wght].ttf" font
-```
+`tools/build_font.sh` rebuilds it from nothing. [`font/README.md`](font/README.md) says how, and how to change it.
 
 The font is under the [Open Font License](font/OFL.txt), like Inter.
 
