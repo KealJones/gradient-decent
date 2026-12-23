@@ -1,37 +1,45 @@
-"""Counts words in a pile of children's stories and bakes the result into a font as ligature rules (font/).
+"""Counts words in a pile of children's stories and bakes the result into a font as contextual rules (font/).
 
 Usage: python3 tools/make_font.py corpus.txt "Inter[opsz,wght].ttf" font
 Needs: pip install fonttools brotli uharfbuzz. Writes <out>/LLMSans.ttf, .woff2 and test.json.
 
-The model: look at the last 1 to 4 words, say the next one. The font: a dot after a space becomes the next word, and so
-does every dot that follows it. The word it expects next is always drawn, thin and slanted, after the last one. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
-swapped in, so the font reads its own writing.
+The model: look at the last 1 to 4 words, say the next one. The font: after the last word on a line it draws the words it
+expects next, thin, slanted and taking up no room. If the last word is only half typed, it draws the rest of it first.
+How many words it shows is a variable font axis, WRDS.
 """
 
 import json
 import re
+import struct
 import sys
 from collections import Counter, defaultdict
 
+from fontTools.fontBuilder import FontBuilder
+from fontTools.otlLib import builder as otl
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Subsetter
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables as ot
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
+from fontTools.varLib import featureVars
 from fontTools.varLib.instancer import instantiateVariableFont
 
 NAME = 'LLM Sans'
 VOCAB = 4000  # words the font knows
 RULES = 110_000  # substitution rules it may spend
 MAX_CTX = 4  # most words a rule looks back at
-# Dice. A font can't roll any, so each dot takes the next of these four fixed rolls, over and over.
-ROLLS = [0.08, 0.62, 0.3, 0.85]
-K = len(ROLLS)
+MAX_WORDS = 12  # the top of the WRDS axis
+LONGEST = 15  # longest half-typed word it will try to finish
 ENDS = '.!?'
 PUNCT = {'.': 'period', ',': 'comma', '!': 'exclam', '?': 'question'}
 LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 LETTER = '<letter>'  # context token: a word the font doesn't know
+# The two questions the model answers. While a word is being typed, punctuation is not a useful answer.
+NEXT, NEXT_WORD = 0, 1
+FIRST_PRIVATE = 0xF0000  # ghosts can also be typed directly, from here up; only the check uses that
 
 
 # ---- The model ------------------------------------------------------------------------------------------------------
@@ -42,21 +50,10 @@ def tokenize(text):
     return re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)*|[.,!?]", text)
 
 
-def pick(counter, roll):
-    """Keep the likeliest words that cover 60% of the counts, then let the fixed roll choose among them."""
-    ranked = sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))
-    total, kept, mass = sum(counter.values()), [], 0
-    for word, n in ranked:
-        kept.append((word, n * n))  # squared: a low temperature
-        mass += n
-        if mass >= 0.6 * total:
-            break
-    goal = roll * sum(n for _, n in kept)
-    for word, n in kept:
-        goal -= n
-        if goal <= 0:
-            return word
-    return kept[-1][0]
+def answers(counter):
+    """The likeliest token, and the likeliest one that isn't punctuation."""
+    ranked = sorted(counter, key=lambda w: (-counter[w], w))
+    return [ranked[0], next((w for w in ranked if w not in PUNCT), None)]
 
 
 class Model:
@@ -67,6 +64,12 @@ class Model:
         # Names and "I" keep their capital in the middle of a sentence.
         mid = Counter(b for a, b in zip(tokens, tokens[1:]) if a not in ENDS)
         self.proper = {w for w in self.vocab if mid[w.capitalize()] > mid[w]}
+        # The commonest word for every beginning that isn't a word itself.
+        self.finish = {}
+        for w in self.vocab:
+            for n in range(1, len(w)):
+                if w[:n] not in self.known:
+                    self.finish.setdefault(w[:n], w)
         ids = [t if t in self.known else None for t in (t.lower() for t in tokens)]
         table = [defaultdict(Counter) for _ in range(MAX_CTX + 1)]
         for i, w in enumerate(ids):
@@ -79,105 +82,201 @@ class Model:
                 table[n][ctx][w] += 1
         after_unknown = Counter(b for a, b in zip(ids, ids[1:]) if a is None and b)
         # Shortest contexts first; a rule is only worth having where it disagrees with the shorter one it would beat.
-        self.rules = {(LETTER,): [pick(after_unknown, r) for r in ROLLS], (): ['once'] * K}
-        for (w,), c in table[1].items():
-            self.rules[(w,)] = [pick(c, r) for r in ROLLS]
-        spent = K * len(self.rules)
+        self.rules = {(): ['once', 'once'], (LETTER,): answers(after_unknown)}
+        for ctx, c in table[1].items():
+            self.rules[ctx] = [a or 'the' for a in answers(c)]
+        spent = 2 * len(self.rules)
         wanted = [(sum(c.values()), ctx, c) for n in range(2, MAX_CTX + 1) for ctx, c in table[n].items()]
-        wanted = [x for x in wanted if x[0] >= 4]
+        wanted = [x for x in wanted if x[0] >= 3]
         wanted.sort(key=lambda x: (-x[0], len(x[1]), x[1]))
         for _, ctx, c in wanted:
-            picks = [pick(c, r) for r in ROLLS]
-            extra = sum(p != self.predict(ctx[1:], k) for k, p in enumerate(picks))
+            old = [self.predict(ctx[1:], q) for q in (NEXT, NEXT_WORD)]
+            new = [a or b for a, b in zip(answers(c), old)]
+            extra = sum(a != b for a, b in zip(new, old))
             if extra and spent + extra <= RULES:
-                self.rules[ctx] = picks
+                self.rules[ctx] = new
                 spent += extra
 
-    def predict(self, ctx, roll):
+    def predict(self, ctx, question):
         for n in range(min(MAX_CTX, len(ctx)), -1, -1):
             hit = self.rules.get(tuple(ctx[len(ctx) - n :]))
             if hit:
-                return hit[roll]
+                return hit[question]
 
-    def write(self, prompt, dots):
-        """What the font should show, as plain Python. Used only to check the font."""
-        words = [t.lower() if t.lower() in self.known else LETTER for t in tokenize(prompt)]
-        out = prompt
-        for i in range(dots):
-            tail = words[-MAX_CTX:]
-            if LETTER in tail:  # nothing before an unknown word counts
-                cut = len(tail) - tail[::-1].index(LETTER)
-                tail = tail[cut:] or [LETTER]
-            w = self.predict(tail, i % K)
-            cap = w in self.proper or not words or words[-1] in ENDS
-            out += w if w in PUNCT else (' ' if out else '') + (w.capitalize() if cap else w)
+    def spell(self, w, ctx):
+        """The word as it should look after ctx."""
+        return w.capitalize() if w in self.proper or not ctx or ctx[-1] in ENDS else w
+
+    def needed(self):
+        """Every (context, question, answer) that needs a rule of its own in the font."""
+        for ctx, both in self.rules.items():
+            for q, w in enumerate(both):
+                if len(ctx) < 2 or self.predict(ctx[1:], q) != w:
+                    yield ctx, q, w
+
+    def ghost(self, text, count):
+        """What the font should draw after some text, as plain Python: a list of (word, how it looks, letters already
+        typed). Used only to check the font."""
+        words = [t.lower() if t.lower() in self.known else LETTER for t in tokenize(text)]
+        out = []
+
+        def tail():
+            t = words[-MAX_CTX:]
+            if LETTER in t:  # nothing before an unknown word counts
+                t = t[len(t) - t[::-1].index(LETTER) :] or [LETTER]
+            return t
+
+        if text[-1:].isalpha():
+            start = tokenize(text)[-1]
+            last = words.pop()
+            guess = self.predict(tail(), NEXT_WORD)
+            if not (guess.startswith(start.lower()) and len(guess) > len(start)):
+                guess = None if last != LETTER else self.finish.get(start.lower())
+                if not guess and last == LETTER:
+                    return []
+            words.append(guess or last)
+            if guess:
+                out.append((guess, start + guess[len(start) :], len(start)))
+        if not count:
+            return []
+        while words and len(out) < count:
+            w = self.predict(tail(), NEXT)
+            out.append((w, self.spell(w, words), 0))
             words.append(w)
         return out
+
+
+# ---- Small pieces of a font ------------------------------------------------------------------------------------------
+
+
+class Rules:
+    """The font's list of lookups. Each one is a pass over the text that swaps glyphs."""
+
+    def __init__(self, order):
+        self.order, self.lookups = order, []
+
+    def coverage(self, names):
+        c = ot.Coverage()
+        c.glyphs = sorted(set(names), key=self.order.__getitem__)
+        return c
+
+    def add(self, kind, subtables, skip_spaces=False):
+        """Wrapped as an extension lookup so its offsets are 32-bit: the tables are far bigger than 64 KB."""
+        lk = ot.Lookup()
+        lk.LookupType, lk.SubTable, lk.SubTableCount = 7, [], len(subtables)
+        lk.LookupFlag = 4 if skip_spaces else 0  # 4 means "ignore ligatures", which is what the space is filed under
+        for st in subtables:
+            ext = ot.ExtensionSubst()
+            ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, kind, st
+            lk.SubTable.append(ext)
+        self.lookups.append(lk)
+        return len(self.lookups) - 1
+
+    def swap(self, mapping):
+        st = ot.SingleSubst()
+        st.mapping = mapping
+        return self.add(1, [st])
+
+    def expand(self, mapping):
+        """One glyph becomes several. Split up, because one table can't reach past 64 KB."""
+        items, tables = sorted(mapping.items(), key=lambda kv: self.order[kv[0]]), []
+        for i in range(0, len(items), 4000):
+            tables.append(ot.MultipleSubst())
+            tables[-1].mapping = dict(items[i : i + 4000])
+        return self.add(2, tables)
+
+    def join(self, mapping):
+        """Several glyphs become one. Split up, because one table can't reach past 64 KB."""
+        by_first = defaultdict(list)
+        for seq, out in sorted(mapping.items(), key=lambda kv: -len(kv[0])):
+            lig = ot.Ligature()
+            lig.LigGlyph, lig.Component, lig.CompCount = out, list(seq[1:]), len(seq)
+            by_first[seq[0]].append(lig)
+        tables, room = [], 0
+        for first, ligs in by_first.items():
+            size = 8 + sum(8 + 2 * len(x.Component) for x in ligs)
+            if size > room:
+                tables.append(ot.LigatureSubst())
+                tables[-1].ligatures, room = {}, 60_000
+            tables[-1].ligatures[first] = ligs
+            room -= size
+        return self.add(4, tables)
+
+    def when(self, before, glyphs, after, then=None):
+        """One rule: a glyph from `glyphs` with these on its left and these on its right goes through lookup `then`, or is
+        left alone. The first rule that fits wins."""
+        st = ot.ChainContextSubst()
+        st.Format = 3
+        st.BacktrackCoverage = [self.coverage(g) for g in before]
+        st.InputCoverage = [self.coverage(glyphs)]
+        st.LookAheadCoverage = [self.coverage(g) for g in after]
+        st.BacktrackGlyphCount, st.InputGlyphCount, st.LookAheadGlyphCount = len(before), 1, len(after)
+        st.SubstLookupRecord = [] if then is None else [self.record(then)]
+        st.SubstCount = len(st.SubstLookupRecord)
+        return st
+
+    @staticmethod
+    def record(index):
+        r = ot.SubstLookupRecord()
+        r.SequenceIndex, r.LookupListIndex = 0, index
+        return r
+
+    def model(self, rows, forms, markers):
+        """A block of the model's rules. Words are numbered so that every picture of a word counts as the same word."""
+        st = ot.ChainContextSubst()
+        st.Format = 2
+        st.Coverage = self.coverage(markers)
+        number = {}
+        for _, ctx, _, _ in rows:
+            for w in ctx:
+                number.setdefault(w, len(number) + 1)
+        st.BacktrackClassDef, st.InputClassDef, st.LookAheadClassDef = ot.ClassDef(), ot.ClassDef(), ot.ClassDef()
+        st.BacktrackClassDef.classDefs = {g: n for w, n in number.items() for g in forms[w]}
+        st.InputClassDef.classDefs = {m: q + 1 for q, m in enumerate(markers)}
+        st.LookAheadClassDef.classDefs = {}
+        st.ChainSubClassSet = [None]
+        for q in range(len(markers)):
+            s = ot.ChainSubClassSet()
+            s.ChainSubClassRule = []
+            for _, ctx, question, then in rows:
+                if question != q:
+                    continue
+                r = ot.ChainSubClassRule()
+                r.Backtrack = [number[w] for w in reversed(ctx)]  # nearest word first
+                r.Input, r.LookAhead, r.SubstLookupRecord = [], [], [self.record(then)]
+                r.BacktrackGlyphCount, r.InputGlyphCount = len(ctx), 1
+                r.LookAheadGlyphCount, r.SubstCount = 0, 1
+                s.ChainSubClassRule.append(r)
+            s.ChainSubClassRuleCount = len(s.ChainSubClassRule)
+            st.ChainSubClassSet.append(s if s.ChainSubClassRule else None)
+        st.ChainSubClassSetCount = len(st.ChainSubClassSet)
+        return st
+
+
+def share(data, original, copy):
+    """Points one lookup's subtables at another's, in the finished GSUB bytes. The model runs twice, and this way it is
+    only in the file once."""
+    data = bytearray(data)
+    u16 = lambda at: struct.unpack_from('>H', data, at)[0]
+    base = u16(8)
+
+    def places(index):
+        at = base + u16(base + 2 + 2 * index)
+        return [at + u16(at + 6 + 2 * i) for i in range(u16(at + 4))]
+
+    for a, b in zip(places(original), places(copy), strict=True):
+        target = a + struct.unpack_from('>I', data, a + 4)[0]
+        assert target > b
+        struct.pack_into('>HI', data, b + 2, u16(a + 2), target - b)
+    return bytes(data)
 
 
 # ---- The font -------------------------------------------------------------------------------------------------------
 
 
-def coverage(names, order):
-    c = ot.Coverage()
-    c.glyphs = sorted(set(names), key=order.__getitem__)
-    return c
-
-
-def lookup(kind, subtables, skip_spaces=False):
-    """Wrapped as an extension lookup so its offsets are 32-bit: the tables are far bigger than 64 KB."""
-    wrapped = []
-    for st in subtables:
-        ext = ot.ExtensionSubst()
-        ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, kind, st
-        wrapped.append(ext)
-    lk = ot.Lookup()
-    lk.LookupType, lk.SubTable, lk.SubTableCount = 7, wrapped, len(wrapped)
-    lk.LookupFlag = 4 if skip_spaces else 0  # 4 means "ignore ligatures", which is what the space is filed under
-    return lk
-
-
-def swap(mapping):
-    st = ot.SingleSubst()
-    st.mapping = mapping
-    return lookup(1, [st])
-
-
-def ligatures(mapping):
-    by_first = defaultdict(list)
-    for seq, out in sorted(mapping.items(), key=lambda kv: -len(kv[0])):
-        lig = ot.Ligature()
-        lig.LigGlyph, lig.Component, lig.CompCount = out, list(seq[1:]), len(seq)
-        by_first[seq[0]].append(lig)
-    st = ot.LigatureSubst()
-    st.ligatures = dict(by_first)
-    return st
-
-
-def record(index):
-    r = ot.SubstLookupRecord()
-    r.SequenceIndex, r.LookupListIndex = 0, index
-    return r
-
-
-def chain(order, before, glyphs, after, index=None):
-    """One rule: if `glyphs` (a set, or a list of sets in a row) has `before` on its left and `after` on its right, run
-    lookup `index` on the first of them (or do nothing)."""
-    run = glyphs if isinstance(glyphs[0], list) else [glyphs]
-    st = ot.ChainContextSubst()
-    st.Format = 3
-    st.BacktrackCoverage = [coverage(g, order) for g in before]
-    st.InputCoverage = [coverage(g, order) for g in run]
-    st.LookAheadCoverage = [coverage(g, order) for g in after]
-    st.BacktrackGlyphCount, st.InputGlyphCount, st.LookAheadGlyphCount = len(before), len(run), len(after)
-    st.SubstLookupRecord = [] if index is None else [record(index)]
-    st.SubstCount = len(st.SubstLookupRecord)
-    return st
-
-
 def build(model, base):
     # Inter at its display size, which is as close to Helvetica as an open font gets. Latin only, no features. The thin
-    # one is for the ghost word.
+    # one is for the ghosts.
     font = instantiateVariableFont(TTFont(base), {'opsz': 32, 'wght': 400})
     thin = instantiateVariableFont(TTFont(base), {'opsz': 32, 'wght': 200})
     keep = Subsetter()
@@ -189,248 +288,302 @@ def build(model, base):
         if t in font:
             del font[t]
     glyf, hmtx, cmap = font['glyf'], font['hmtx'], font.getBestCmap()
-    # Straight and curly apostrophes, and both kinds of space, are the same thing to the model.
-    apostrophe, space, dot = cmap[0x27], cmap[0x20], cmap[0x2E]
-    for table in font['cmap'].tables:
-        if table.isUnicode():
-            table.cmap[0x2019], table.cmap[0xA0] = apostrophe, space
-
+    apostrophe, space = cmap[0x27], cmap[0x20]
     names = font.getGlyphOrder()
 
-    def add(name, parts, indent=0, slant=0):
-        """A glyph made of other glyphs set side by side, after an optional indent. Slanted ones take up no room."""
-        x = indent
-        g = Glyph()
-        g.numberOfContours, g.components = -1, []
-        for part in parts:
+    def add(name, typed=(), ghost=(), indent=0):
+        """A glyph made of letters set side by side: typed ones first, then thin slanted ones that take up no room.
+        Returns how far right the last one reaches."""
+        g, x, width = Glyph(), indent, 0
+        g.numberOfContours, g.components = (-1, []) if typed or ghost else (0, [])
+        for part in [*typed, *(p + '.thin' for p in ghost)]:
             c = GlyphComponent()
             c.glyphName, c.x, c.y, c.flags = part, x, 0, 0x4
-            if slant:
-                c.transform = [[1, 0], [slant, 1]]
-            g.components.append(c)
             x += hmtx[part][0]
+            if part.endswith('.thin'):
+                c.transform = [[1, 0], [0.2, 1]]
+            else:
+                width = x
+            g.components.append(c)
         glyf.glyphs[name] = g
         g.recalcBounds(glyf)
-        hmtx[name] = (0 if slant else x, g.xMin)
+        hmtx[name] = (width, getattr(g, 'xMin', 0))
         names.append(name)
+        return x
 
-    # Letters that start a word, end a word, or are a whole word. They look the same; they're notes to later rules.
+    # Letters that start a word (.s), end one (.e) or are a whole one (.b), and the same for the last word on the line if
+    # nothing follows it (.z, .y). They all look the same; they're notes to later rules.
     plain = [cmap[ord(c)] for c in LETTERS + LETTERS.upper()] + [apostrophe]
-    for tag in ('.s', '.e', '.b'):
+    marks = [cmap[ord(p)] for p in PUNCT]
+    for tag in ('.s', '.e', '.b', '.z', '.y'):
         for g in plain:
             add(g + tag, [g])
-    # The dots, numbered 0 to 3 so each knows which roll of the dice is its own.
-    phases = [f'dot{k}' for k in range(K)]
-    # Ghosts are numbered the same way. A ghost is a dot nobody typed, so it says what the next dot would say.
-    ghosts = [f'ghost{k}' for k in range(K)]
-    for p in phases + ghosts:
-        add(p, [dot])
     outlines = thin.getGlyphSet()
-    for g in plain + [cmap[ord(p)] for p in PUNCT]:
+    for g in plain + marks:
         shape, pen = DecomposingRecordingPen(outlines), TTGlyphPen(None)
         outlines[g].draw(shape)
         shape.replay(pen)
-        name = g + '.thin'
-        glyf.glyphs[name] = pen.glyph()
-        glyf.glyphs[name].recalcBounds(glyf)
-        hmtx[name] = (thin['hmtx'][g][0], glyf.glyphs[name].xMin)
-        names.append(name)
+        glyf.glyphs[g + '.thin'] = pen.glyph()
+        glyf.glyphs[g + '.thin'].recalcBounds(glyf)
+        hmtx[g + '.thin'] = (thin['hmtx'][g][0], glyf.glyphs[g + '.thin'].xMin)
+        names.append(g + '.thin')
+    # Invisible questions for the model: what comes next, which word is being typed, and (after a finished word) next.
+    ask, ask_word, ask_later = 'ask', 'ask.word', 'ask.later'
+    for g in (ask, ask_word, ask_later):
+        add(g)
+
+    # What the model can answer decides which pictures are needed.
+    rows = [(ctx, q, w, model.spell(w, ctx) if ctx else w) for ctx, q, w in model.needed()]
+    shown = {(w, look) for _, q, w, look in rows if q == NEXT}
+    guessed = {w for _, q, w, _ in rows if q == NEXT_WORD}
+    finishable = guessed | set(model.finish.values())
 
     def spell(word):
         return [apostrophe if c == "'" else cmap[ord(c)] for c in word]
 
-    # Six pictures of each word, with or without a capital: typed, written by a dot (which brings its own space), and ghost.
-    forms, sticks = defaultdict(list), {}
+    def marked(seq, last):
+        return (seq[0] + ('.y' if last else '.b'),) if len(seq) == 1 else (
+            seq[0] + '.s', *seq[1:-1], seq[-1] + ('.z' if last else '.e'))  # fmt: skip
+
+    forms = {}  # every picture of a word
+    whole, last_whole, partial, private = {}, {}, {}, []
+    ghost_end, partial_end = {}, {}  # how far right each ghost reaches
     for w in model.vocab:
-        for cap in (False, True):
-            seq = spell(w.capitalize() if cap else w)
-            tight, spaced = f'{w}.{int(cap)}', f'{w}.{int(cap)}.sp'
-            if len(seq) == 1:
-                marked = [seq[0] + '.b']
-            else:
-                marked = [seq[0] + '.s', *seq[1:-1], seq[-1] + '.e']
-            add(tight, seq)
-            add(spaced, [tight], hmtx[space][0])
-            add(f'{w}.{int(cap)}.g', [g + '.thin' for g in seq], hmtx[space][0], slant=0.2)
-            sticks[tuple(marked)] = tight
-            forms[w] += [tight, spaced]
-    for p in PUNCT:
-        forms[p] = [cmap[ord(p)]]
-        add(forms[p][0] + '.g', [forms[p][0] + '.thin'], slant=0.2)
+        first = len(names)
+        for look in (w, w.capitalize()):
+            seq = spell(look)
+            add(look + '.typed', seq)
+            whole[marked(seq, False)] = last_whole[marked(seq, True)] = look + '.typed'
+            if (w, look) in shown:
+                ghost_end[look + '.ghost'] = add(look + '.ghost', ghost=seq, indent=hmtx[space][0])
+                private.append(look + '.ghost')
+            if w in finishable:
+                for n in range(1, min(len(seq), LONGEST)):
+                    name = f'{look}.{n}'
+                    partial_end[name] = add(name, seq[:n], seq[n:])
+                    partial[w, marked(seq[:n], True)] = name
+                    private.append(name)
+        forms[w] = names[first:]
+    for p, g in zip(PUNCT, marks):
+        ghost_end[g + '.hint'] = add(g + '.hint', ghost=[g])
+        private.append(g + '.hint')
+        forms[p] = [g, g + '.hint']
+    for w in guessed:
+        add(w + '.guess')
+    starts, ends, alones = ([g + t for g in plain] for t in ('.s', '.e', '.b'))
+    forms[LETTER] = plain + starts + ends + alones
+    assert len(names) == len(set(names)) < 65_000, len(names)
+
     font.setGlyphOrder(names)
     glyf.glyphOrder = names
     font['maxp'].numGlyphs = len(names)
     order = {g: i for i, g in enumerate(names)}
-    starts, ends = [g + '.s' for g in plain], [g + '.e' for g in plain]
-    alones = [g + '.b' for g in plain]
-    forms[LETTER] = plain + starts + ends + alones
 
-    # ---- Rules that run on every text, in this order. Numbers below refer to places in `lookups`. ----
-    lookups = [None] * 10
-    helpers = []
-
-    def helper(lk):
-        helpers.append(lk)
-        return len(lookups) + len(helpers) - 1
-
-    # 0. After a space, "…" is three dots (phones and Macs like to make that swap as you type).
-    st = ot.MultipleSubst()
-    st.mapping = {cmap[0x2026]: [dot] * 3}
-    split = helper(lookup(2, [st]))
-    lookups[0] = lookup(6, [chain(order, [[space, dot]], [cmap[0x2026]], [], split)])
-    # 1. Number the dots that should become words: 0 1 2 3 0 1 2 3 … A dot counts if it follows a space or a numbered dot
-    #    (with or without a space between). So "end." and "wait..." are left alone, and so are " .5" and " .com".
-    number = [helper(swap({dot: p})) for p in phases]
-    rules = [chain(order, [[phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
-    rules += [chain(order, [[space], [phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
-    rules.append(chain(order, [[space]], [dot], [plain + [cmap[ord(d)] for d in '0123456789']]))
-    rules.append(chain(order, [[space]], [dot], [], number[0]))
-
-    lookups[1] = lookup(6, rules)
-    # 2. Mark the first letter of every word (a letter with a letter on its left is not one).
-    first = helper(swap({g: g + '.s' for g in plain}))
-    lookups[2] = lookup(6, [chain(order, [plain + starts], plain, []), chain(order, [], plain, [], first)])
-    # 3. Mark the last letter. A first letter that is also last is a whole word.
-    last = helper(swap({**{g: g + '.e' for g in plain}, **{g + '.s': g + '.b' for g in plain}}))
-    both = plain + starts
-    lookups[3] = lookup(6, [chain(order, [], both, [both]), chain(order, [], both, [], last)])
-    # 4, 5. Known words become single glyphs. One-letter words are a swap.
-    lookups[4] = lookup(4, [ligatures({k: v for k, v in sticks.items() if len(k) > 1})])
-    lookups[5] = swap({k[0]: v for k, v in sticks.items() if len(k) == 1})
-    # 6. The space before a dot is swallowed by whatever is on its left, because the word the dot becomes brings its own.
-    #    It can't go the other way: Safari makes any glyph that starts with a space exactly one space wide.
-    known = [f'{w}.{c}' for w in model.vocab for c in (0, 1)] + [cmap[ord(p)] for p in PUNCT] + phases
-    left = known + ends + alones
-    swallow = helper(lookup(4, [ligatures({(g, space): g for g in left})]))
-    lookups[6] = lookup(6, [chain(order, [], [left, [space]], [phases], swallow)])
-    # 7. If a known word or a dot is the last thing on the line, put a ghost after it.
-    st = ot.MultipleSubst()
-    st.mapping = {g: [g, ghosts[0]] for g in known} | {p: [p, ghosts[(k + 1) % K]] for k, p in enumerate(phases)}
-    haunt = helper(lookup(2, [st]))
-    lookups[7] = lookup(6, [chain(order, [], known, [names]), chain(order, [], known, [], haunt)], skip_spaces=True)
-
-    # 8. The language model. Each rule reads "after these words, this dot becomes that word". It looks past spaces.
+    # ---- The rules, in the order they run ----
+    rules = Rules(order)
+    letters, typed = plain + starts, [x + '.typed' for w in model.vocab for x in (w, w.capitalize())]
+    # Swaps used by the rules below. These come first in the list but never run by themselves.
+    start = rules.swap({g: g + '.s' for g in plain})
+    end = rules.swap({**{g: g + '.e' for g in plain}, **{g + '.s': g + '.b' for g in plain}})
+    final = rules.swap({**{g + '.e': g + '.z' for g in plain}, **{g + '.b': g + '.y' for g in plain}})
+    insert = rules.expand({g + t: [ask_word, g + t] for g in plain for t in ('.s', '.y')})
+    done = typed + marks + ends + alones
+    follow = rules.expand({g: [g, ask] for g in done})
+    follow_partial = rules.expand({g: [g, ask_later] for g in partial_end})
     say = {}
+    for _, _, w, look in rows:
+        if (w, look) not in say:
+            swaps = {}
+            if w in guessed:
+                swaps[ask_word] = w + '.guess'
+            if (w, look) in shown:
+                swaps[ask] = PUNCT[w] + '.hint' if w in PUNCT else look + '.ghost'
+            say[w, look] = rules.swap(swaps)
 
-    def saying(glyph, ghost):
-        if glyph not in say:
-            say[glyph] = helper(swap({p: glyph for p in phases} | {g: ghost for g in ghosts}))
-        return say[glyph]
-
+    run = []
+    # Find the first and last letter of every word, and notice if the last one is the end of the line.
+    run.append(rules.add(6, [rules.when([letters], plain, []), rules.when([], plain, [], start)]))
+    run.append(rules.add(6, [rules.when([], letters, [letters]), rules.when([], letters, [], end)]))
+    run.append(rules.add(6, [rules.when([], ends + alones, [names]), rules.when([], ends + alones, [], final)]))
+    # Known words become single glyphs. One-letter words are a swap.
+    run.append(rules.join({k: v for k, v in whole.items() if len(k) > 1}))
+    run.append(rules.swap({k[0]: v for k, v in whole.items() if len(k) == 1}))
+    # The word at the end of the line may be half typed. Ask what it is, from the words before it...
+    zs, ys = [g + '.z' for g in plain], [g + '.y' for g in plain]
+    asking = [rules.when([], starts, [plain] * n + [zs], insert) for n in range(LONGEST)]
+    run.append(rules.add(6, [rules.when([], ys, [], insert), *asking]))
     by_last = defaultdict(list)
-    for ctx, picks in model.rules.items():
-        for k, w in enumerate(picks):
-            if len(ctx) > 1 and model.predict(ctx[1:], k) == w:
-                continue
-            if w in PUNCT:
-                out, ghost = forms[w][0], forms[w][0] + '.g'
-            else:
-                cap = w in model.proper or not ctx or ctx[-1] in ENDS
-                out, ghost = f'{w}.{int(cap)}' + ('.sp' if ctx else ''), f'{w}.{int(cap)}.g'
-            by_last[ctx[-1] if ctx else ''].append((-len(ctx), ctx, k, saying(out, ghost)))
-    chunks, chunk = [], []
+    for ctx, q, w, look in rows:
+        by_last[ctx[-1] if ctx else ''].append((-len(ctx), ctx, q, say[w, look]))
+    chunks = [[]]
     for w in [*(w for w in by_last if w), '']:
-        rows = sorted(by_last[w])
-        # shortcut: rules for one last word stay whole unless huge; every subtable must stay under 64 KB
-        for i in range(0, len(rows), 1800):
-            part = rows[i : i + 1800]
-            if len(chunk) + len(part) > 1800:
-                chunks.append(chunk)
-                chunk = []
-            chunk = chunk + part
-    chunks.append(chunk)
-    lookups[8] = lookup(6, [context_table(c, forms, phases, ghosts, order) for c in chunks], skip_spaces=True)
+        block = sorted(by_last[w])  # longest context first
+        for i in range(0, len(block), 1800):  # every subtable must stay under 64 KB
+            if len(chunks[-1]) + len(block[i : i + 1800]) > 1800:
+                chunks.append([])
+            chunks[-1] += block[i : i + 1800]
+    think = rules.add(6, [rules.model(c, forms, [ask, ask_word]) for c in chunks], skip_spaces=True)
+    run.append(think)
+    # ...and if the letters so far fit the guess, draw the rest of it.
+    run.append(rules.join({(w + '.guess', *seq): g for (w, seq), g in partial.items() if w in guessed}))
+    # If not: a whole word is a whole word, and any other beginning gets the commonest word that starts that way.
+    for seq_start, w in model.finish.items():
+        for look in (seq_start, seq_start.capitalize()):
+            seq = marked(spell(look), True)
+            if (w, seq) in partial:
+                last_whole.setdefault(seq, partial[w, seq])
+    run.append(rules.join({k: v for k, v in last_whole.items() if len(k) > 1}))
+    run.append(rules.swap({k[0]: v for k, v in last_whole.items() if len(k) == 1}))
+    # Ask what comes next, once for every word to show. A half-typed word already used one up.
+    nothing_after = [rules.when([], done, [names]), rules.when([], done, [], follow)]
+    after_whole = rules.add(6, nothing_after, skip_spaces=True)
+    after_partial = rules.add(6, [rules.when([], partial_end, [], follow_partial)])
+    repeat = {
+        n: rules.expand({ask: [ask] * n, ask_later: [ask] * (n - 1)}) for n in range(2, MAX_WORDS + 1)
+    }  # fmt: skip
+    # The model again. It goes left to right and sees its own answers, so each ghost knows about the ones before it.
+    again = rules.add(1, [stand_in(g) for g in names[: len(chunks)]], skip_spaces=True)
+    # Every glyph "depends" on the one before it. This swaps nothing, but it marks the whole line as one piece, so an app
+    # that saves time by reshaping only what changed has to start again from the first word.
+    tie = rules.add(6, [rules.when([names], names, [])])
 
-    # 9. Every glyph "depends" on the one before it. This swaps nothing, but it marks the whole line as one piece, so an app
-    #    that saves time by reshaping only what changed has to start again from the first word.
-    lookups[9] = lookup(6, [chain(order, [names], names, [])])
+    lists = {0: [tie], 1: [*run, after_whole, again, tie]}
+    for n in range(2, MAX_WORDS + 1):
+        lists[n] = [*run, after_whole, after_partial, repeat[n], again, tie]
+    add_features(font, rules.lookups, lists, think, again)
+    # Spaces and guesses are filed as ligatures so that the model can be told to look past them. Ghosts are marks.
+    classes = {space: 2, **{w + '.guess': 2 for w in guessed}, **{g: 3 for g in ghost_end}}
+    font['GDEF'] = gdef = newTable('GDEF')
+    gdef.table = ot.GDEF()
+    gdef.table.Version = 0x00010000
+    gdef.table.GlyphClassDef = ot.ClassDef()
+    gdef.table.GlyphClassDef.classDefs = classes
+    gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
+    add_positions(font, ghost_end, partial_end, order)
 
-    gsub = newTable('GSUB')
-    gsub.table = t = ot.GSUB()
-    t.Version = 0x00010000
+    for table in font['cmap'].tables:
+        if table.isUnicode():
+            # Curly apostrophes and no-break spaces are the same thing to the model.
+            table.cmap[0x2019], table.cmap[0xA0] = apostrophe, space
+    wide = CmapSubtable.newSubtable(12)  # the only kind that reaches the private characters
+    wide.platformID, wide.platEncID, wide.language = 3, 10, 0
+    wide.cmap = {**font.getBestCmap(), **{FIRST_PRIVATE + i: g for i, g in enumerate(private)}}
+    font['cmap'].tables = [t for t in font['cmap'].tables if t.format != 12] + [wide]
+    font['post'].formatType = 3.0  # no glyph names in the file
+    for n in font['name'].names:
+        old = {1: NAME, 3: f'{NAME} 2.0', 4: NAME, 6: NAME.replace(' ', '') + '-Regular', 16: NAME}.get(n.nameID)
+        if old:
+            n.string = old
+    axis = ('WRDS', 0, 1, MAX_WORDS, 'Words ahead')
+    fb = FontBuilder(font=font)
+    fb.setupFvar([axis], [])
+    fb.setupGvar({g: [] for g in names})  # the outlines never change, only the rules
+    fb.setupStat([dict(tag='WRDS', name='Words ahead', values=[dict(value=1, name='One', flags=2)])])
+    return font, len(rows), private
+
+
+def stand_in(glyph):
+    """Holds a place for share() to fill in. Each has to be different, or they get stored as one."""
+    st = ot.SingleSubst()
+    st.mapping = {glyph: glyph}
+    return st
+
+
+def add_features(font, lookups, lists, think, again):
+    """Everything is one feature, calt ("contextual alternates"): on by default, and with it off this is plain Inter. The
+    axis picks which list of rules the feature uses."""
+    t = ot.GSUB()
+    t.Version = 0x00010001
     t.LookupList = ot.LookupList()
-    t.LookupList.Lookup = lookups + helpers
-    t.LookupList.LookupCount = len(t.LookupList.Lookup)
-    # ccmp ("glyph composition") because apps don't let you switch it off. The ghost is under calt ("contextual
-    # alternates"), which is on by default but can be switched off. calt lists the model again in case an app runs its
-    # features one at a time.
+    t.LookupList.Lookup, t.LookupList.LookupCount = lookups, len(lookups)
+    feature = ot.FeatureRecord()
+    feature.FeatureTag, feature.Feature = 'calt', ot.Feature()
+    feature.Feature.FeatureParams = None
+    feature.Feature.LookupListIndex, feature.Feature.LookupCount = lists[1], len(lists[1])
     t.FeatureList = ot.FeatureList()
-    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = [], 2
-    for tag, used in (('calt', [7, 8, 9]), ('ccmp', [0, 1, 2, 3, 4, 5, 6, 8, 9])):
-        feature = ot.FeatureRecord()
-        feature.FeatureTag, feature.Feature = tag, ot.Feature()
-        feature.Feature.FeatureParams = None
-        feature.Feature.LookupListIndex, feature.Feature.LookupCount = used, len(used)
-        t.FeatureList.FeatureRecord.append(feature)
-    t.ScriptList = ot.ScriptList()
-    t.ScriptList.ScriptRecord = []
+    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = [feature], 1
+    t.ScriptList = scripts([0])
+    records = []
+    for n, used in lists.items():
+        if n == 1:
+            continue
+        # The axis runs from -1 (0 words) through 0 (1 word) to 1 (the most).
+        low, high = (-1, -0.5) if n == 0 else ((x - 1) / (MAX_WORDS - 1) for x in (n - 0.5, min(n + 0.499, MAX_WORDS)))
+        where = featureVars.buildConditionTable(0, low, high)
+        swap = featureVars.buildFeatureTableSubstitutionRecord(0, used)
+        records.append(featureVars.buildFeatureVariationRecord([where], [swap]))
+    t.FeatureVariations = featureVars.buildFeatureVariations(records)
+    font['GSUB'] = gsub = newTable('GSUB')
+    gsub.table = t
+    raw = DefaultTable('GSUB')
+    raw.data = share(gsub.compile(font), think, again)
+    font['GSUB'] = raw
+
+
+def scripts(features):
+    out = ot.ScriptList()
+    out.ScriptRecord = []
     for tag in ('DFLT', 'latn'):
         s = ot.ScriptRecord()
         s.ScriptTag, s.Script = tag, ot.Script()
         s.Script.DefaultLangSys = lang = ot.DefaultLangSys()
         lang.ReqFeatureIndex, lang.LookupOrder = 0xFFFF, None
-        lang.FeatureIndex, lang.FeatureCount = [0, 1], 2
+        lang.FeatureIndex, lang.FeatureCount = features, len(features)
         s.Script.LangSysRecord, s.Script.LangSysCount = [], 0
-        t.ScriptList.ScriptRecord.append(s)
-    t.ScriptList.ScriptCount = 2
-    font['GSUB'] = gsub
-    # The only entry here files the space as a ligature, so that the rules above can be told to look past it.
-    font['GDEF'] = gdef = newTable('GDEF')
-    gdef.table = ot.GDEF()
-    gdef.table.Version = 0x00010000
-    gdef.table.GlyphClassDef = ot.ClassDef()
-    gdef.table.GlyphClassDef.classDefs = {space: 2}
-    gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
-    font['post'].formatType = 3.0  # no glyph names in the file
-    for n in font['name'].names:
-        old = {1: NAME, 3: f'{NAME} 1.0', 4: NAME, 6: NAME.replace(' ', '') + '-Regular', 16: NAME}.get(n.nameID)
-        if old:
-            n.string = old
-    return font, sum(len(v) for v in by_last.values()), len(names)
+        out.ScriptRecord.append(s)
+    out.ScriptCount = 2
+    return out
 
 
-def context_table(rows, forms, phases, ghosts, order):
-    """A block of rules. Words are numbered so that all four pictures of a word count as the same word."""
-    st = ot.ChainContextSubst()
-    st.Format = 2
-    st.Coverage = coverage(phases + ghosts, order)
-    number = {}
-    for _, ctx, _, _ in rows:
-        for w in ctx:
-            number.setdefault(w, len(number) + 1)
-    st.BacktrackClassDef, st.InputClassDef, st.LookAheadClassDef = ot.ClassDef(), ot.ClassDef(), ot.ClassDef()
-    st.BacktrackClassDef.classDefs = {g: n for w, n in number.items() for g in forms[w]}
-    st.InputClassDef.classDefs = {g: k + 1 for row in (phases, ghosts) for k, g in enumerate(row)}
-    st.LookAheadClassDef.classDefs = {}
-    st.ChainSubClassSet = [None]
-    for k in range(K):
-        rules = []
-        for _, ctx, roll, index in rows:
-            if roll != k:
-                continue
-            r = ot.ChainSubClassRule()
-            r.Backtrack = [number[w] for w in reversed(ctx)]  # nearest word first
-            r.Input, r.LookAhead, r.SubstLookupRecord = [], [], [record(index)]
-            r.BacktrackGlyphCount, r.InputGlyphCount = len(ctx), 1
-            r.LookAheadGlyphCount, r.SubstCount = 0, 1
-            rules.append(r)
-        s = ot.ChainSubClassSet()
-        s.ChainSubClassRule, s.ChainSubClassRuleCount = rules, len(rules)
-        st.ChainSubClassSet.append(s if rules else None)
-    st.ChainSubClassSetCount = len(st.ChainSubClassSet)
-    return st
+def add_positions(font, ghost_end, partial_end, order):
+    """Ghosts have no width, so each has to be hung on the end of the one before it, the way accents stack."""
+    zero = otl.buildAnchor(0, 0)
+    hooks = {g: (0, zero) for g in ghost_end}
+
+    def lookup(kind, ends, make):
+        lk = ot.Lookup()
+        lk.LookupType, lk.LookupFlag, lk.SubTable = 9, 0, []
+        ends = sorted(ends.items(), key=lambda kv: order[kv[0]])
+        for i in range(0, len(ends), 4000):
+            ext = ot.ExtensionPos()
+            ext.Format, ext.ExtensionLookupType = 1, kind
+            ext.ExtSubTable = make(hooks, {g: {0: otl.buildAnchor(x, 0)} for g, x in ends[i : i + 4000]}, order)
+            lk.SubTable.append(ext)
+        lk.SubTableCount = len(lk.SubTable)
+        return lk
+
+    def on_ghost(marks, ends, order):
+        st = otl.buildMarkBasePosSubtable(marks, ends, order)
+        out = ot.MarkMarkPos()
+        out.Format, out.ClassCount = 1, 1
+        out.Mark1Coverage, out.Mark2Coverage, out.Mark1Array = st.MarkCoverage, st.BaseCoverage, st.MarkArray
+        out.Mark2Array = ot.Mark2Array()
+        out.Mark2Array.Mark2Record = []
+        for b in st.BaseArray.BaseRecord:
+            r = ot.Mark2Record()
+            r.Mark2Anchor = b.BaseAnchor
+            out.Mark2Array.Mark2Record.append(r)
+        out.Mark2Array.Mark2Count = len(out.Mark2Array.Mark2Record)
+        return out
+
+    t = ot.GPOS()
+    t.Version = 0x00010000
+    t.LookupList = ot.LookupList()
+    t.LookupList.Lookup = [lookup(4, partial_end, otl.buildMarkBasePosSubtable), lookup(6, ghost_end, on_ghost)]
+    t.LookupList.LookupCount = 2
+    t.FeatureList = ot.FeatureList()
+    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = [], 2
+    for i, tag in enumerate(('mark', 'mkmk')):
+        f = ot.FeatureRecord()
+        f.FeatureTag, f.Feature = tag, ot.Feature()
+        f.Feature.FeatureParams, f.Feature.LookupListIndex, f.Feature.LookupCount = None, [i], 1
+        t.FeatureList.FeatureRecord.append(f)
+    t.ScriptList = scripts([0, 1])
+    font['GPOS'] = newTable('GPOS')
+    font['GPOS'].table = t
 
 
 # ---- The check ------------------------------------------------------------------------------------------------------
-
-
-def shaped(hb_font, hb, text, spelled, ghost=False):
-    """Runs the text through HarfBuzz (what Chrome uses) and spells out the glyphs that come back."""
-    buf = hb.Buffer()
-    buf.add_str(text)
-    buf.guess_segment_properties()
-    hb.shape(hb_font, buf, {'calt': ghost})
-    return ''.join(spelled[i.codepoint] for i in buf.glyph_infos)
 
 
 def main():
@@ -443,65 +596,84 @@ def main():
     held = [t.lower() if t.lower() in model.known else LETTER for t in tokens[cut:]]
     tries = [(held[max(0, i - MAX_CTX) : i], held[i]) for i in range(MAX_CTX, len(held))]
     tries = [(c, w) for c, w in tries if LETTER not in c]
-    right = sum(model.predict(c, 0) == w for c, w in tries) / len(tries)
-    font, rules, glyphs = build(model, base)
+    right = sum(model.predict(c, NEXT) == w for c, w in tries) / len(tries)
+    font, rules, private = build(model, base)
     path = f'{out}/LLMSans.ttf'
     font.save(path)
+    print(f'{cut:,} words read, {rules:,} rules, {len(font.getGlyphOrder()):,} glyphs, next word right {right:.1%}')
 
-    # Spell every glyph, to turn what the shaper returns back into text.
-    names = font.getGlyphOrder()
-    letter = {g: chr(c) for c, g in font.getBestCmap().items() if c not in (0xA0, 0x2019)}
-    spelled = [letter.get(n, letter.get(n.rsplit('.', 1)[0], '')) for n in names]
-    for w in model.vocab:
-        for cap in (0, 1):
-            text = w.capitalize() if cap else w
-            for tail, s in (('', text), ('.sp', ' ' + text), ('.g', f'<{text}>')):
-                spelled[font.getGlyphID(f'{w}.{cap}{tail}')] = s
-    for p, name in PUNCT.items():
-        spelled[font.getGlyphID(name + '.g')] = f'<{p}>'
+    # Run text through HarfBuzz (what Chrome uses) and compare the glyphs that come back, and where they land, with what
+    # the plain model says.
+    names, hmtx, glyf = font.getGlyphOrder(), font['hmtx'], font['glyf']
     hb_font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
-    prompts = ['', 'Once upon a time', 'once upon a', 'The dog', 'the cat', 'Lily', 'He was very', 'I want to',
-               'Tom said', 'She', 'The dragon', 'One day', 'My mom', 'The robot', 'They', 'a zxqv', "I don't",
-               'The end.', 'It was', 'the big red ball']  # fmt: skip
-    prompts += [' '.join(tokens[cut + i * 997 : cut + i * 997 + 3 + i % 4]) for i in range(180)]
-    prompts = [re.sub(r' ([.,!?])', r'\1', p) for p in prompts]
-    tests, wrong = [], 0
-    for p in prompts:
-        typed = p + ' ' + '.' * 24
-        want, got = model.write(p, 24), shaped(hb_font, hb, typed, spelled)
-        want = want if p else ' ' + want  # nothing to swallow the space
-        if got != want:
-            wrong += 1
-            print('MISMATCH', repr(p), '\n  want', want, '\n  got ', got)
-        tests.append([typed, want])
-        # The ghost after the last dot is what one more dot would say. So is the one after a prompt that ends in a word
-        # the font knows; after any other word there is none.
-        after = model.write(p, 25)[len(model.write(p, 24)) :].strip()
-        assert shaped(hb_font, hb, typed, spelled, True) == f'{want}<{after}>', p
-        if p:
-            after = model.write(p, 1)[len(p) :].strip()
-            sure = tokenize(p)[-1].lower() in model.known
-            for tail in ('', ' '):
-                got = shaped(hb_font, hb, p + tail, spelled, True)
-                assert got == (p + f'<{after}>' + tail if sure else p + tail), (p, got)
-    # Text without a dot to fill in must be left alone.
-    for t in [
-        'It is .5 or .com, ok. Yes.',
-        'Wait... what? Well\u2026 ok.',
-        'Hello there. The cat sat.. Then a zebra? "Yes," I\'m Bob\'s 3 dogs!',
-        'then others: rethink',
-    ]:
-        assert shaped(hb_font, hb, t, spelled) == t, shaped(hb_font, hb, t, spelled)
-    assert shaped(hb_font, hb, 'The cat \u2026', spelled) == model.write('The cat', 3)
-    for typed, dots in (('The cat .', 1), ('The cat ..', 2), ('The cat . . . . . .', 6), ('The cat . ...', 4)):
-        assert shaped(hb_font, hb, typed, spelled) == model.write('The cat', dots), typed
-    json.dump({'dots': 24, 'tests': tests}, open(f'{out}/test.json', 'w'), indent=0)
+    ghosts, reach = set(private), {}
+    for g in private:
+        c = glyf[g].components[-1]
+        reach[g] = c.x + hmtx[c.glyphName][0]
+
+    def picture(word, look, start):
+        if word in PUNCT:
+            return PUNCT[word] + '.hint'
+        return f'{look}.{start}' if start else look + '.ghost'
+
+    def drawn(text, count):
+        hb_font.set_variations({'WRDS': count})
+        buf = hb.Buffer()
+        buf.add_str(text)
+        buf.guess_segment_properties()
+        hb.shape(hb_font, buf)
+        pen, found = 0, []
+        for i, p in zip(buf.glyph_infos, buf.glyph_positions):
+            if names[i.codepoint] in ghosts:
+                found.append((names[i.codepoint], pen + p.x_offset))
+            pen += p.x_advance
+        return found, pen
+
+    def expected(text, count):
+        """Each ghost starts where the last one ended; the first starts at the end of what's typed."""
+        want = [picture(*g) for g in model.ghost(text, count)]
+        plain = drawn(text, 0)[1]
+        at = plain - (hmtx[font.getBestCmap()[0x20]][0] if text.endswith(' ') else 0)
+        spots = []
+        for g in want:
+            spots.append((g, at - hmtx[g][0]))
+            at += reach[g] - hmtx[g][0]
+        return spots, plain
+
+    def loose(result):  # glyph positions may be off by a unit from rounding
+        return [g for g, _ in result[0]], [round(x / 4) for _, x in result[0]] + [result[1]]
+
+    prompts = ['Once upon a time', 'Once upon a', 'The dog', 'the cat ', 'Lily', 'He was very', 'I want to', 'Tom said',
+               'Hello, how are ', 'Hello, how are y', 'Hello, how are yo', 'Hello, how are you', 'The dragon', 'My mom',
+               'One d', 'The zxqv ', 'The zxqv', "I don't", 'The end.', 'It was ', 'the big red b', 'T', 'O']  # fmt: skip
+    for i in range(400):
+        words = tokens[cut + i * 487 : cut + i * 487 + 3 + i % 4]
+        text = re.sub(r' ([.,!?])', r'\1', ' '.join(words))
+        prompts.append(text if i % 3 else text[: -1 - i % 2] if len(words[-1]) > 3 else text + ' ')
+    wrong = 0
+    for count in (0, 1, 2, 3, MAX_WORDS):
+        for text in prompts:
+            want, got = expected(text, count), drawn(text, count)
+            if loose(want) != loose(got):
+                wrong += 1
+                if wrong < 9:
+                    print('MISMATCH', count, repr(text), '\n  want', want, '\n  got ', got)
+    # For the check in the browser: the text, the part of it before the ghost, and the ghost as a private character. A ghost
+    # that finishes a word draws the letters already typed too.
+    code = {g: chr(FIRST_PRIVATE + i) for i, g in enumerate(private)}
+    tests = []
+    for text in prompts:
+        ghost = model.ghost(text, 1)
+        start = ghost[0][2] if ghost else 0
+        before = text[:-start] if start else text.rstrip(' ')
+        tests.append([text, before, code[picture(*ghost[0])] if ghost else ''])
+    json.dump({'tests': tests}, open(f'{out}/test.json', 'w'), indent=0)
     font.flavor = 'woff2'
     font.save(f'{out}/LLMSans.woff2')
-    for _, w in tests[:20]:
-        print(w)
-    print(f'{len(tests) - wrong} of {len(tests)} prompts match the plain model')
-    print(f'{cut:,} words read, {rules:,} rules, {glyphs:,} glyphs, next word right {right:.1%} of the time')
+    for text in prompts[:23]:
+        shown = [look[n:] if n else ('' if w in PUNCT else ' ') + look for w, look, n in model.ghost(text, MAX_WORDS)]
+        print(f'{text}|{"".join(shown)}')
+    print(f'{5 * len(prompts) - wrong} of {5 * len(prompts)} match the plain model')
     assert not wrong
 
 

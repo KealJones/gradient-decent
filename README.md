@@ -2,7 +2,7 @@
 
 Parts of the browser that were built for drawing and styling, used as accidental calculators to run small neural and
 language models: the page layout engine, canvas blend modes, CSS colour maths and 3D transforms, the Web Audio graph,
-an SVG filter and a font's ligature rules. No WebGPU, WebGL or WASM in the forward pass.
+an SVG filter and a font's contextual rules. No WebGPU, WebGL or WASM in the forward pass.
 
 None of it is useful and all of it is slow. It's a goofy experiment: the point was to see whether each one could be
 done at all, and then to check that it gets the right answer. Every page runs a real model, explains the trick step by
@@ -19,7 +19,7 @@ There are ten so far:
 
 | | model | what it does |
 |---|---|---|
-| [`font/`](font/) | next-word counts from 4.9 million words of [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), 110,000 rules | LLM Sans, a font you can install. Type a few words and some dots, and every dot becomes the next word. |
+| [`font/`](font/) | next-word counts from 4.9 million words of [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), 110,000 rules | LLM Sans, a font you can install. As you type, it shows the words it expects next. |
 | [`lorem/`](lorem/) | a 31K-weight attention model trained here on Cicero's *De Finibus* | You always pour lorem ipsum into a page layout; this page layout writes its own. Attention, rotary positions and a feed-forward layer as box sizes, typeset into a fake magazine. |
 | [`layout/`](layout/) | the same model as `css/` | The same babble with no arithmetic written anywhere: every number is the size of a box, and page layout does the sums. |
 | [`chat/`](chat/) | [raincandy-u/TinyChat-1776K](https://huggingface.co/raincandy-u/TinyChat-1776K) (Apache 2.0), 1.8M weights, 3 layers | Multi-turn chat at the level of a three-year-old. No world knowledge. |
@@ -246,32 +246,34 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 
 ## The font one
 
-[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. As you type, it draws the word it expects next,
-thin and slanted. Type a space and a dot, and the dot is drawn as that word. More dots, more words. No WebAssembly, no script. It isn't a neural
-network. It looks at the last one to four words and says what tended to come next.
+[`font/`](font/) is LLM Sans: a language model stored in a font as contextual rules. As you type, it draws the words it
+expects next, thin and slanted, and finishes the one you are in the middle of. How many it shows is a variable font axis,
+`WRDS`, from 0 to 12. No WebAssembly, no script. It isn't a neural network. It looks at the last one to four words and says
+what tended to come next.
 
-- **The dots get numbered** 0, 1, 2, 3, 0, 1… if they follow a space or another numbered dot. Dots right after a word are
-  left alone, so full stops and ellipses still work.
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
-  4,000 known words. The space is filed
-  as a "ligature" so the rules can be told to look past it.
-- **Each rule is a contextual substitution**: after these words, this dot becomes that word. A shaper applies a lookup
-  from left to right and lets each step see earlier swaps, so one pass writes the whole line and the font reads
-  its own writing.
-- **The dice were rolled ahead of time.** Always taking the likeliest word goes in circles. There are four fixed rolls,
-  and the number on the dot says which one it uses.
-- **The ghost is a dot nobody typed.** If a line ends in a known word, one more glyph is added after it and goes through
-  the same rules, but comes out thin, slanted and zero units wide. It is a contextual alternate (`calt`), so it can be
-  switched off with `font-variant-ligatures: no-contextual`.
+  4,000 known words. The space is filed as a "ligature" so later rules can be told to look past it.
+- **A guess is an invisible glyph that gets swapped.** The font adds a question glyph, and one of 110,000 contextual
+  substitutions turns it into a word: after these words, this. A shaper goes left to right and lets each step see
+  earlier swaps, so each guess knows about the ones before it.
+- **Half-typed words are guessed first and checked after.** The question goes in front of the letters. If the answer
+  starts with them, a ligature of answer and letters draws your part solid and the rest thin. If not, the letters alone
+  become the commonest word that starts that way.
+- **The model runs twice but is stored once.** One pass is for the word being typed and one for what follows. The second
+  lookup points at the first one's tables.
+- **Ghosts have no width**, so the cursor doesn't move. Each is attached to the end of the last one with mark positioning,
+  the way accents stack.
+- **The axis picks which rules run.** It has no outlines to blend; it uses feature variations to swap in a rule that adds
+  more questions.
 - **No glyph may start with a space.** Safari makes any glyph whose text starts with a space exactly one space wide. An
   early version joined each word to the space before it, and in Safari the words piled up on top of each other.
 - **A last rule does nothing on purpose.** It ties every glyph to the one before it. While you type, Chrome reshapes only
-  the end of the line, and without this rule the new dots can't see the words. `tools/check_font.cjs` tests it.
+  the end of the line, and without this rule the new letters can't see the words. `tools/check_font.cjs` tests it.
 
-Run through HarfBuzz (the shaper Chrome uses), the font spelled out the same text as a plain Python copy of the model
-on 200 prompts out of 200, 24 dots each. `window.selfTest()` compares the drawn pixels in the browser. On stories
-it had never seen, its first choice was the right next word or punctuation mark 36.7% of the time. A line that wraps
-loses its memory, because each line is shaped by itself, and copying the text gives you dots.
+Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at five axis settings, the font drew the same words in the
+same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. On
+stories it had never seen, its guess was the right next word or punctuation mark 38.2% of the time. It is all one feature,
+`calt`, so `font-variant-ligatures: no-contextual` turns it into plain Inter.
 
 [llama.ttf](https://github.com/fuglede/llama.ttf) got a neural network into a font first, with a HarfBuzz WebAssembly
 feature that is off by default. [Shellvetica](https://eieio.games/shellvetica/), a Unix shell in a font, is what set

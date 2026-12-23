@@ -6,7 +6,7 @@
     <title>LLM Sans · Gradient Decent</title>
     <meta
       name="description"
-      content="LLM Sans is a font with a language model in it. Type a few words and some dots, and the font's ligature rules turn each dot into the next word. No script, no WebAssembly."
+      content="LLM Sans is a font with a language model in it. As you type, the font shows the words it expects next. No script, no WebAssembly."
     />
     <link rel="stylesheet" href="../lib/page.css?v=6" />
     <style>
@@ -14,8 +14,8 @@
       @font-face {
         font-family: 'LLM Sans';
         src:
-          url('LLMSans.woff2?v=5') format('woff2'),
-          url('LLMSans.ttf?v=5') format('truetype');
+          url('LLMSans.woff2?v=6') format('woff2'),
+          url('LLMSans.ttf?v=6') format('truetype');
       }
       .tag.font {
         background: #f4f1ea;
@@ -38,6 +38,7 @@
         color: inherit;
         padding: 6px 0;
         font-family: 'LLM Sans';
+        font-variation-settings: inherit;
         line-height: 1.25;
         letter-spacing: normal;
       }
@@ -58,23 +59,6 @@
       #sheet .s {
         font-size: 16px;
       }
-      /* The guess is a contextual alternate, so CSS can switch it off. The red lines are already full of guesses. */
-      #sheet input.two {
-        font-variant-ligatures: no-contextual;
-      }
-      /* Two colours in one text box: a gradient with a hard edge where your words stop (--mine), seen through the letters. */
-      #sheet:not(.off) input.two {
-        background: linear-gradient(90deg, #14130f var(--mine), #b8371a var(--mine));
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-        caret-color: #14130f;
-      }
-      #sheet input::selection {
-        background: #ffd23f;
-        color: #14130f;
-      }
-      /* The switch set to Helvetica: same text boxes, same text, and you see the dots. */
       #sheet.off input {
         font-family: Helvetica, Arial, sans-serif;
       }
@@ -85,19 +69,18 @@
         align-items: center;
         margin: 0 0 14px;
       }
-      #autolabel {
+      #dial {
         display: flex;
-        gap: 8px;
+        gap: 10px;
         align-items: center;
         min-height: 44px;
         font-size: 14px;
-        cursor: pointer;
       }
-      #auto {
-        width: 18px;
-        height: 18px;
-        margin: 0;
+      #dial input {
         accent-color: var(--hot);
+      }
+      #dial output {
+        min-width: 2ch;
       }
       /* The font switch: two radio buttons drawn as one control, each name set in its own font. */
       #face {
@@ -135,7 +118,7 @@
         outline-offset: 2px;
       }
 
-      /* ---- The picture of one pass over "The dog..." ---- */
+      /* ---- The picture of the font reading "Hello, how are y" ---- */
       .pass {
         display: grid;
         grid-template-columns: max-content minmax(0, 1fr);
@@ -167,6 +150,12 @@
         background: var(--hot);
         color: #111;
       }
+      .pass .g {
+        background: #f4f1ea;
+        color: #14130f;
+        font-style: italic;
+        font-weight: 300;
+      }
       @media (max-width: 700px) {
         .pass {
           grid-template-columns: minmax(0, 1fr);
@@ -183,9 +172,9 @@
       <p class="crumb"><a href="../">Gradient Decent</a> / font</p>
       <h1><span>Can a font finish your sentence?</span></h1>
       <p class="lede">
-        LLM Sans is a font with a small language model inside. Type, and it shows you the word it expects next, thin and
-        slanted. Type a space and a dot, and the dot turns into that word. More dots, more words. It's an LLM, sans GPU,
-        sans script, sans WebAssembly: the model is a list of ligature rules, the same feature that joins an f and an i.
+        LLM Sans is a font with a small language model inside. As you type, it shows the words it expects next, thin and
+        slanted. It's an LLM, sans GPU, sans script, sans WebAssembly: the model is a list of contextual rules, the
+        feature that lets a script font change a letter to suit its neighbours.
       </p>
       <p class="answer">
         Yes, at about the level of a distracted toddler. It learned from five million words of children's stories and it
@@ -197,8 +186,8 @@
         <div class="bench">
           <h2 class="big">Type in it</h2>
           <p class="section-lede">
-            Click a line and type. The thin word is the font's guess at your next one. A space and a dot makes it say
-            it, and every dot after that is another word. Switch to Helvetica to see what's really there.
+            The thin words are the font's guess. Start typing one and it stays, as long as you agree. Switch to
+            Helvetica to see what's really there.
           </p>
           <div class="row">
             <fieldset id="face">
@@ -206,24 +195,25 @@
               <label><input type="radio" name="face" value="llm" checked /><span>LLM Sans</span></label>
               <label><input type="radio" name="face" value="helvetica" /><span>Helvetica</span></label>
             </fieldset>
-            <label id="autolabel"
-              ><input id="auto" type="checkbox" role="switch" /> Finish my lines for me, in red</label
+            <label id="dial"
+              >words ahead <input id="ahead" type="range" min="0" max="12" value="3" />
+              <output id="count">3</output></label
             >
           </div>
           <div id="sheet">
             <input
               id="main"
               type="text"
-              value="Once upon a time"
-              aria-label="Type here and the font finishes the line"
+              value="Hello, how are y"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
             <input
               class="l"
               type="text"
-              value="The dragon"
-              aria-label="Type here and the font finishes the line"
+              value="Once upon a"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
@@ -231,15 +221,15 @@
               class="m"
               type="text"
               value="My mom said"
-              aria-label="Type here and the font finishes the line"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
             <input
               class="m"
               type="text"
-              value="I want to"
-              aria-label="Type here and the font finishes the line"
+              value="I want to pl"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
@@ -247,23 +237,23 @@
               class="s"
               type="text"
               value="The robot"
-              aria-label="Type here and the font finishes the line"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
             <input
               class="s"
               type="text"
-              value="It was"
-              aria-label="Type here and the font finishes the line"
+              value="It was a"
+              aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
             />
           </div>
           <p class="note">
-            Every line is a plain text box holding some words and a row of dots. Copy one and that is what you get,
-            because it is all that was ever there. To use it in your own apps,
-            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (3.8 MB) and install it like any font.
+            Every line is a plain text box holding only what you typed. The dial is a variable font axis called WRDS,
+            the same kind of thing as a weight slider. To use it in your own apps,
+            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (6.9 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
             <button id="check" type="button" class="ghost">Check it</button>
@@ -273,26 +263,40 @@
       </section>
 
       <section>
-        <h2 class="big">One pass over "The dog ..."</h2>
+        <h2 class="big">What happens to "Hello, how are y"</h2>
         <p class="section-lede">
           Before a browser draws text it <em>shapes</em> it: it walks along the letters and swaps in different glyphs
-          wherever the font has a rule for it. The dots are swapped from left to right, and each swap can see the ones
-          before it. So the second new word already knows about the first.
+          wherever the font has a rule for it. The rules can look at the glyphs on either side, and that is enough to
+          run this.
         </p>
         <div class="bench pass">
-          <span>what you typed</span>
-          <div><i>T</i><i>h</i><i>e</i><i>&nbsp;</i><i>d</i><i>o</i><i>g</i><i>&nbsp;</i><i>.</i><i>.</i><i>.</i></div>
           <span>words become glyphs</span>
-          <div><i class="w">The</i><i class="w">dog</i><i>. 0</i><i>. 1</i><i>. 2</i></div>
-          <span>first dot</span>
-          <div><i class="w">The</i><i class="w">dog</i><i class="n">was</i><i>. 1</i><i>. 2</i></div>
-          <span>second dot</span>
-          <div><i class="w">The</i><i class="w">dog</i><i class="w">was</i><i class="n">happy</i><i>. 2</i></div>
-          <span>third dot</span>
+          <div><i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i>y</i></div>
+          <span>ask what's being typed</span>
           <div>
-            <i class="w">The</i><i class="w">dog</i><i class="w">was</i><i class="w">happy</i><i class="n">and</i>
+            <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i class="n">?</i><i>y</i>
+          </div>
+          <span>the model answers</span>
+          <div>
+            <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i class="n">you</i><i>y</i>
+          </div>
+          <span>it fits, so finish it</span>
+          <div>
+            <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i
+            ><i class="w">y<em>ou</em></i>
+          </div>
+          <span>ask what's next</span>
+          <div>
+            <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i class="w">y<em>ou</em></i
+            ><i class="n">?</i>
+          </div>
+          <span>the model answers</span>
+          <div>
+            <i class="w">Hello</i><i class="w">,</i><i class="w">how</i><i class="w">are</i><i class="w">y<em>ou</em></i
+            ><i class="g">?</i>
           </div>
         </div>
+        <p class="note">The last answer really is a question mark.</p>
       </section>
 
       <section>
@@ -301,62 +305,64 @@
           <li>
             <span class="tag font">Font</span>
             <div>
-              <b>Number the dots.</b>
-              <p>
-                A dot after a space, and every dot that follows it, is swapped for a look-alike numbered 0, 1, 2, 3, 0,
-                1, 2, 3. Dots right after a word are left alone, so full stops and ellipses still work. If your phone
-                turns three dots into a single "…" after a space, the font turns it back.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span class="tag font">Font</span>
-            <div>
               <b>Read the words.</b>
               <p>
-                The first and last letter of each word get marked, then a ligature joins the letters of any of 4,000
-                known words into one glyph. The marks stop it from finding "the" inside "then". Each word glyph is drawn
-                from the ordinary letters, so nothing looks different.
+                The first and last letter of each word get marked, then the letters of any of 4,000 known words are
+                joined into one glyph. The marks stop it from finding "the" inside "then". Each word glyph is drawn from
+                the ordinary letters, so nothing looks different.
               </p>
             </div>
           </li>
+
           <li>
             <span class="tag font">Font</span>
             <div>
-              <b>Say the next word.</b>
+              <b>Guess the word being typed.</b>
               <p>
-                110,000 rules each say "after these words, this dot becomes that word". They look back one to four words
-                and the longest match wins. The rules were counted ahead of time from
+                If the line ends in the middle of a word, the font puts an invisible question in front of it. Rules that
+                say "after these words, the question becomes this word" answer it. They look back one to four words and
+                the longest match wins. They were counted ahead of time from
                 <a href="https://huggingface.co/datasets/roneneldan/TinyStories">TinyStories</a>.
               </p>
             </div>
           </li>
+
           <li>
             <span class="tag font">Font</span>
             <div>
-              <b>Show the guess.</b>
+              <b>Check it against your letters.</b>
               <p>
-                If the last thing on the line is a word it knows, the font puts a dot nobody typed after it, and the
-                same rules turn that into a thin, slanted word. It is zero units wide, so your cursor stays where it
-                was. Apps can turn it off: it is filed under "contextual alternates".
+                If the answer starts with what you typed, answer and letters are swapped for one glyph with your part
+                solid and the rest thin. If it does not, the font falls back to the commonest word that starts that way.
               </p>
             </div>
           </li>
+
           <li>
             <span class="tag font">Font</span>
             <div>
-              <b>Roll fake dice.</b>
+              <b>Guess what comes after.</b>
               <p>
-                Always saying the likeliest word gets stuck in circles, and a font has no random numbers. So the dice
-                were rolled once, when the font was made. That is what the numbers are for: a dot numbered 1 always uses
-                roll 1. The same words and the same dots always give the same story.
+                It adds one question for every word on the dial and runs the same 110,000 rules again. They go left to
+                right and see their own answers, so the second guess already knows about the first.
+              </p>
+            </div>
+          </li>
+
+          <li>
+            <span class="tag font">Font</span>
+            <div>
+              <b>Hang it on the end.</b>
+              <p>
+                The thin words are zero units wide, so your cursor stays where it was. Each one is attached to the end
+                of the one before, the way accents stack on a letter.
               </p>
             </div>
           </li>
         </ol>
         <pre>
-# one of the rules, as a font designer would write it: only the marked dot gets swapped
-sub the dog dot0' by was;
+# one of the rules, as a font designer would write it: only the marked glyph gets swapped
+sub how are question' by you.ghost;
 </pre>
       </section>
 
@@ -367,16 +373,15 @@ sub the dog dot0' by was;
             <h3>The font</h3>
             <ul>
               <li>Finding the words you typed</li>
-              <li>Choosing every new word, and guessing the next</li>
-              <li>Capital letters and punctuation</li>
+              <li>Finishing the one you are typing</li>
+              <li>Choosing the next ones, with capitals and punctuation</li>
               <li>Drawing it</li>
             </ul>
           </div>
           <div>
             <h3>JavaScript</h3>
             <ul>
-              <li>With the red switch on, adding enough dots to fill the line, without knowing what they will say</li>
-              <li>Colouring those words red</li>
+              <li>Passing the dial's number to <code>font-variation-settings</code></li>
               <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
             </ul>
@@ -388,19 +393,19 @@ sub the dog dot0' by was;
         <h2 class="big">What's true about it</h2>
         <ul class="says">
           <li>
-            <strong>It's right.</strong> The font was run through HarfBuzz, the shaper Chrome uses, on 200 prompts with
-            24 dots each, and spelled out the same text as a plain Python copy of the model all 200 times. The button
-            above repeats that in your browser: it draws the dots, draws the expected words, and compares the pixels.
+            <strong>It's right.</strong> The font was run through HarfBuzz, the shaper Chrome uses, on 423 bits of text
+            at five dial settings, and drew the same words in the same places as a plain Python copy of the model every
+            time. The button above does a smaller check in your browser, by comparing pixels.
           </li>
           <li>
-            <strong>It's not smart.</strong> On stories it had never seen, its first choice was the right next word (or
-            comma, or full stop) 36.7% of the time.
+            <strong>It's not smart.</strong> On stories it had never seen, its guess was the right next word (or comma,
+            or full stop) 38.2% of the time.
           </li>
           <li>
-            <strong>It can't wrap.</strong> A new line is shaped by itself, so a story that wraps forgets everything
-            before the break. That is why these are all one-line boxes.
+            <strong>It only sees one line.</strong> Every line is shaped by itself, so when text wraps it forgets the
+            line before, and it guesses at the end of every line.
           </li>
-          <li><strong>It isn't there.</strong> Search, copy, spell check and screen readers only ever see dots.</li>
+          <li><strong>It isn't there.</strong> Search, copy and screen readers only ever see what you typed.</li>
           <li>
             <strong>It isn't the first odd font.</strong>
             <a href="https://github.com/fuglede/llama.ttf">llama.ttf</a> holds a real neural network, using a
@@ -418,157 +423,60 @@ sub the dog dot0' by was;
 
     <script>
       const $ = (id) => document.getElementById(id);
-      const lines = [...document.querySelectorAll('#sheet input')];
 
-      // Measures how wide some text will be drawn. On a canvas, because Safari measures page text one chunk at a time,
-      // so it thinks the dots are as narrow as dots. Without optimizeLegibility, Chrome's canvas does the same.
-      const ruler = document.createElement('canvas').getContext('2d');
-      const width = (text) => ruler.measureText(text).width;
-
-      // Put a space and dots after the words until the line is full. The script picks how many dots; the font picks what
-      // they say.
-      const auto = $('auto');
-      function fill(line, words, limit = 60) {
-        ruler.font = `${getComputedStyle(line).fontSize} 'LLM Sans'`;
-        ruler.textRendering = 'optimizeLegibility';
-        const text = (n) => words + (words.endsWith(' ') ? '' : ' ') + '.'.repeat(n);
-        const room = auto.checked ? 0 : 1; // leave space for the guess
-        let low = 1;
-        let high = limit;
-        while (low < high) {
-          const mid = (low + high + 1) >> 1;
-          if (width(text(mid + room)) <= line.clientWidth) low = mid;
-          else high = mid - 1;
-        }
-        line.words = words;
-        line.tail = text(low).slice(words.length);
-        if (line.value !== text(low)) line.value = text(low);
-        line.style.setProperty('--mine', width(words) + 'px');
-        // A line too long for its box scrolls and the colours would not, so it stays black.
-        line.classList.toggle('two', auto.checked && width(text(low)) <= line.clientWidth);
-        return low;
-      }
-
-      // With the switch off, these are ordinary text boxes and the only thing below that runs is the first click.
-      for (const line of lines) {
-        line.words = line.defaultValue;
-        line.oninput = (e) => {
-          if (!auto.checked || e.isComposing) return;
-          // Your words end at the cursor, unless there is more than dots after it.
-          const at = line.selectionStart;
-          const text = line.value;
-          if (/^[ .\u2026]*$/.test(text.slice(at))) fill(line, text.slice(0, at));
-          else fill(line, text.endsWith(line.tail) ? text.slice(0, -line.tail.length) : text);
-          line.setSelectionRange(at, at);
-        };
-        line.addEventListener('compositionend', () => line.oninput({}));
-
-        // The first click selects what's there, so typing replaces it.
-        const selectMine = () => line.setSelectionRange(0, auto.checked ? line.words.length : line.value.length);
-        let fresh = false;
-        line.onfocus = () => {
-          stopIntro();
-          fresh = true;
-          selectMine();
-        };
-        // The cursor can't stay in the red words: a click or a key there goes to the end of yours.
-        const stayInMine = () => {
-          const end = line.words.length;
-          if (auto.checked && line.selectionStart > end) line.setSelectionRange(end, end);
-        };
-        line.onclick = () => {
-          if (!fresh) return stayInMine();
-          // Safari moves the cursor once more after the click, so select again after that, unless typing has begun.
-          setTimeout(() => {
-            if (fresh) selectMine();
-            fresh = false;
-          });
-        };
-        line.onkeydown = () => {
-          fresh = false;
-          stayInMine();
-        };
-      }
-
-      // Switching on hands the dots at the end of each line to the script; switching off hands them to you.
-      auto.onchange = () => {
-        stopIntro();
-        for (const line of lines) {
-          if (auto.checked) fill(line, line.value.replace(/ [ .\u2026]*$/, ''));
-          else line.classList.remove('two');
-        }
+      // The dial is a font axis. The font does the rest.
+      const setAhead = () => {
+        $('count').textContent = $('ahead').value;
+        $('sheet').style.fontVariationSettings = `'WRDS' ${$('ahead').value}`;
       };
+      $('ahead').oninput = setAhead;
 
       // Same text boxes, same text: the switch only changes which font draws them.
       const setFace = () => $('sheet').classList.toggle('off', $('face').querySelector(':checked').value !== 'llm');
       $('face').onchange = setFace;
-      setFace(); // browsers may remember the switch across a reload
 
-      // On arrival, the first line fills in one dot at a time. A click in any line finishes it.
-      let intro = 0;
-      function stopIntro() {
-        if (!intro) return;
-        clearInterval(intro);
-        intro = 0;
-        fill(lines[0], lines[0].words);
-      }
-      document.fonts.load("20px 'LLM Sans'").then(() => {
-        const refill = () => lines.forEach((line) => fill(line, line.words));
-        refill();
-        addEventListener('resize', () => auto.checked && refill());
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        let n = 2;
-        intro = setInterval(() => {
-          if (fill(lines[0], lines[0].words, ++n) < n) stopIntro();
-        }, 260);
-      });
+      // Browsers may remember both across a reload.
+      setAhead();
+      setFace();
 
-      // The check. Draw prompt + dots, draw the words the plain model says should be there, and compare every pixel.
-      // test.json holds the plain model's answers (tools/make_font.py writes it).
+      // The check. Every ghost can also be typed directly, as a private character. So: draw a line, then draw the same
+      // line in two parts, the text and the ghost the plain model expects, and compare every pixel. test.json holds the
+      // plain model's answers (tools/make_font.py writes it), at one word ahead.
       window.selfTest = async () => {
         await document.fonts.load("20px 'LLM Sans'");
-        const { dots, tests } = await (await fetch('test.json')).json();
+        const { tests } = await (await fetch('test.json?v=6')).json();
         const c = document.createElement('canvas');
-        c.width = 1600;
+        c.width = 900;
         c.height = 32;
         const g = c.getContext('2d', { willReadFrequently: true });
         g.font = "20px 'LLM Sans'";
         // Without this, Chrome's canvas hands the font one word at a time and it can't see what came before.
         g.textRendering = 'optimizeLegibility';
-        // The # is there so the line doesn't end in a word, which would add a guess.
-        const draw = (line) => {
-          const text = line + '#';
+        const pixels = (draw) => {
           g.clearRect(0, 0, c.width, c.height);
-          g.fillText(text, 4, 23);
+          draw();
           return new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer);
         };
+        // Something after the text, far off the edge, stops the font from adding a ghost of its own.
+        const quiet = ' '.repeat(300) + '#';
         let same = 0;
         const wrong = [];
-        for (const [typed, want] of tests) {
-          const a = draw(typed);
-          const b = draw(want);
+        for (const [text, before, ghost] of tests) {
+          const a = pixels(() => g.fillText(text, 4, 23));
+          const b = pixels(() => {
+            g.fillText(before + quiet, 4, 23);
+            g.fillText(ghost, 4 + g.measureText(before).width, 23);
+          });
           if (a.some(Boolean) && a.every((v, i) => v === b[i])) same++;
-          else wrong.push(typed);
+          else wrong.push(text);
         }
-        // Time to shape and lay out one line, on text the browser has not seen yet.
-        const box = document.createElement('div');
-        box.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font:20px 'LLM Sans'";
-        document.body.append(box);
-        const t0 = performance.now();
-        for (let i = 0; i < 50; i++) {
-          box.textContent = tests[i][0];
-          box.offsetWidth;
-        }
-        const perDot = (performance.now() - t0) / 50 / dots;
-        box.remove();
-        return { same, of: tests.length, msPerDot: +perDot.toFixed(3), wrong };
+        return { same, of: tests.length, wrong };
       };
       $('check').onclick = async () => {
         $('check').disabled = true;
         $('stat').textContent = 'Drawing everything twice…';
         const r = await selfTest();
-        $('stat').textContent =
-          `${r.same} of ${r.of} lines match the plain model, pixel for pixel. About ${r.msPerDot} ms a word.`;
+        $('stat').textContent = `${r.same} of ${r.of} lines match the plain model, pixel for pixel.`;
         $('check').disabled = false;
       };
     </script>
