@@ -159,10 +159,10 @@
         <a href="https://github.com/googlefonts/RobotoSerif">Roboto Serif</a>, joined by a slider.
       </p>
       <p class="answer">
-        Yes, like someone who finishes your sentences without really listening. It learned from 470 million words of
-        film dialogue and chats, and it remembers four words at most, so it forgets what it was saying a lot. It's a
-        table of which word tends to come next, not a neural network. But <em>sans</em> means "without", so the name
-        holds up: it's an LLM, sans the LLM.
+        Yes, like someone who finishes your sentences without really listening. It learned from 380 million words of
+        film and TV subtitles and chats, and it remembers four words at most, so it forgets what it was saying a lot.
+        It's a table of which word tends to come next, not a neural network. But <em>sans</em> means "without", so the
+        name holds up: it's an LLM, sans the LLM.
       </p>
 
       <section>
@@ -268,7 +268,8 @@
                 say "after these words, the question becomes this word" answer it. They look back one to four words and
                 the longest match wins. They were counted ahead of time from
                 <a href="https://opus.nlpl.eu/">film and TV subtitles</a> and
-                <a href="https://huggingface.co/datasets/allenai/soda">chats</a>, and the 300,000 most useful were kept.
+                <a href="https://huggingface.co/datasets/allenai/soda">chats written by a bigger language model</a>, and
+                about 300,000 of the most useful were kept.
               </p>
             </div>
           </li>
@@ -279,8 +280,8 @@
               <b>Check it against your letters.</b>
               <p>
                 If the answer starts with what you typed, answer and letters are swapped for one glyph that will be
-                drawn with your part solid and the rest faint. If it does not, the font falls back to the commonest word
-                that starts that way.
+                drawn with your part solid and the rest faint. If it doesn't, and your letters aren't a word already,
+                the font falls back to the commonest word that starts that way.
               </p>
             </div>
           </li>
@@ -290,8 +291,9 @@
             <div>
               <b>Guess what comes after.</b>
               <p>
-                It adds one question for every word on the slider and runs the same 300,000 rules again. They go left to
-                right and see their own answers, so the second guess already knows about the first.
+                It adds one question for every word on the slider (finishing a half-typed one counts) and runs the same
+                300,000 rules again. They go left to right and see their own answers, so the second guess already knows
+                about the first.
               </p>
             </div>
           </li>
@@ -301,8 +303,8 @@
             <div>
               <b>Turn words back into letters.</b>
               <p>
-                Nothing has been drawn yet: the word glyphs are blank. The last rule splits each one into its letters,
-                so only the letters need to know about weight, width, slant and serif, not all 38,000 glyphs.
+                Nothing has been drawn yet: the word glyphs are blank. Another rule splits each one into its letters, so
+                only the letters need to know about weight, width, slant and serif, not all 38,000 glyphs.
               </p>
             </div>
           </li>
@@ -332,7 +334,7 @@
         </ol>
         <pre>
 # one of the rules, as a font designer would write it: only the marked glyph gets swapped
-sub how are question' by you.ghost;
+sub let me question' by know.ghost;
 </pre>
       </section>
 
@@ -354,9 +356,9 @@ sub how are question' by you.ghost;
               <li>Passing the sliders' numbers to <code>font-variation-settings</code></li>
               <li>Typing the demo, until you click</li>
               <li>
-                Keeping the guess at the end of the text. The font would guess at the end of every wrapped line, so the
-                box has words ahead at 0, and the last few words are drawn again on top with it turned up, cropped to
-                just the guess
+                Keeping the guess at the end of the text. In most browsers the font would guess at the ends of wrapped
+                lines too, so the box has words ahead at 0, and the last few words are drawn again on top with it turned
+                up, cropped to just the guess
               </li>
               <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
@@ -378,16 +380,16 @@ sub how are question' by you.ghost;
             guess was the right next word 15.3% of the time.
           </li>
           <li>
-            <strong>It only sees one line.</strong> Every line is shaped by itself, so in a document that wraps it
-            forgets the line before and guesses at the end of every line. The box above has a little script to hide
-            that.
+            <strong>Wrapped text confuses it.</strong> Chrome and Safari can shape wrapped lines separately, so it
+            forgets the line before and guesses in the middle of your paragraph. Firefox shapes the whole paragraph, so
+            it doesn't. The box above has a little script to hide that.
           </li>
           <li><strong>It isn't there.</strong> Search, copy and screen readers only ever see what you typed.</li>
           <li>
             <strong>It isn't the first odd font.</strong>
             <a href="https://github.com/fuglede/llama.ttf">llama.ttf</a> holds a real neural network, using a
             WebAssembly feature that is off by default. <a href="https://eieio.games/shellvetica/">Shellvetica</a> is a
-            Unix shell in a font, and set this one off.
+            tiny Unix-like system in a font, and set this one off.
           </li>
         </ul>
         <p class="note">

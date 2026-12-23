@@ -19,7 +19,7 @@ There are ten so far:
 
 | | model | what it does |
 |---|---|---|
-| [`font/`](font/) | which word follows which, counted from 470 million words of subtitles and [SODA](https://huggingface.co/datasets/allenai/soda) chats, 300,000 rules | LLM Sans, a font you can install. As you type, it shows the words it expects next. |
+| [`font/`](font/) | which word follows which, counted from 380 million words of subtitles and [SODA](https://huggingface.co/datasets/allenai/soda) chats, 300,000 rules | LLM Sans, a font you can install. As you type, it shows the words it expects next. |
 | [`lorem/`](lorem/) | a 31K-weight attention model trained here on Cicero's *De Finibus* | You always pour lorem ipsum into a page layout; this page layout writes its own. Attention, rotary positions and a feed-forward layer as box sizes, typeset into a fake magazine. |
 | [`layout/`](layout/) | the same model as `css/` | The same babble with no arithmetic written anywhere: every number is the size of a box, and page layout does the sums. |
 | [`chat/`](chat/) | [raincandy-u/TinyChat-1776K](https://huggingface.co/raincandy-u/TinyChat-1776K) (Apache 2.0), 1.8M weights, 3 layers | Multi-turn chat at the level of a three-year-old. No world knowledge. |
@@ -277,8 +277,7 @@ what tended to come next. The name still holds up: *sans* means "without", so it
   the end of the line, and without this rule the new letters can't see the words. `tools/check_font.cjs` tests it.
 
 Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at ten slider settings, the font drew the same letters in the
-same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. It learned from 470
-million words of film and TV subtitles and chats, and its guess was the right next word 15.3% of the time on things people
+same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. It learned from 380 million words of film and TV subtitles and AI-written chats, and its guess was the right next word 15.3% of the time on things people
 really typed to a chatbot, which it had never seen. It is all one feature,
 `calt`, so `font-variant-ligatures: no-contextual` turns it into a plain font.
 
