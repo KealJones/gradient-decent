@@ -250,8 +250,8 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 a dot, and the dot is drawn as the next word. More dots, more words. No WebAssembly, no script. It isn't a neural
 network. It looks at the last one to four words and says what tended to come next.
 
-- **The dots get numbered** 0, 1, 2, 3, 0, 1… if they follow a space or come three or more in a row. A dot right after a
-  word is an ordinary full stop.
+- **The dots get numbered** 0, 1, 2, 3, 0, 1… if they follow a space or another numbered dot. Dots right after a word are
+  left alone, so full stops and ellipses still work.
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
   4,000 known words. A second glyph per word includes the space before it, so rules never have to skip spaces.
 - **Each rule is a contextual substitution**: after these words, this dot becomes that word. A shaper applies a lookup
@@ -259,6 +259,8 @@ network. It looks at the last one to four words and says what tended to come nex
   its own writing.
 - **The dice were rolled ahead of time.** Always taking the likeliest word goes in circles. There are four fixed rolls,
   and the number on the dot says which one it uses.
+- **A last rule does nothing on purpose.** It ties every glyph to the one before it. While you type, Chrome reshapes only
+  the end of the line, and without this rule the new dots can't see the words. `tools/check_font.cjs` tests it.
 
 Run through HarfBuzz (the shaper Chrome uses), the font spelled out the same text as a plain Python copy of the model
 on 200 prompts out of 200, 24 dots each. `window.selfTest()` compares the drawn pixels in the browser. On stories

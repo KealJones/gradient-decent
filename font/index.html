@@ -14,8 +14,8 @@
       @font-face {
         font-family: 'LLM Sans';
         src:
-          url('LLMSans.woff2?v=2') format('woff2'),
-          url('LLMSans.ttf?v=2') format('truetype');
+          url('LLMSans.woff2?v=4') format('woff2'),
+          url('LLMSans.ttf?v=4') format('truetype');
       }
       .tag.font {
         background: #f4f1ea;
@@ -80,6 +80,20 @@
         gap: 12px 18px;
         align-items: center;
         margin: 0 0 14px;
+      }
+      #autolabel {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 44px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      #auto {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--hot);
       }
       /* The font switch: two radio buttons drawn as one control, each name set in its own font. */
       #face {
@@ -166,8 +180,7 @@
       <p class="lede">
         LLM Sans is a font with a small language model inside. Type a few words, then a space and a dot, and the dot
         turns into the next word. More dots, more words. It's an LLM, sans GPU, sans script, sans WebAssembly: the model
-        is a list of ligature rules, the same feature that joins an f and an i. On this page you can skip the dots: it
-        fills the line for you.
+        is a list of ligature rules, the same feature that joins an f and an i.
       </p>
       <p class="answer">
         Yes, at about the level of a distracted toddler. It learned from five million words of children's stories and it
@@ -179,8 +192,8 @@
         <div class="bench">
           <h2 class="big">Type in it</h2>
           <p class="section-lede">
-            Click a line and type. Black is you. Red is the font finishing your sentence. Type a space and a dot to keep
-            its next word. Switch to Helvetica to see what's really there.
+            Click a line and type some words, a space, and as many dots as you like. Every dot is a word. Switch to
+            Helvetica to see what's really there.
           </p>
           <div class="row">
             <fieldset id="face">
@@ -188,6 +201,9 @@
               <label><input type="radio" name="face" value="llm" checked /><span>LLM Sans</span></label>
               <label><input type="radio" name="face" value="helvetica" /><span>Helvetica</span></label>
             </fieldset>
+            <label id="autolabel"
+              ><input id="auto" type="checkbox" role="switch" /> Finish my lines for me, in red</label
+            >
           </div>
           <div id="sheet">
             <input
@@ -240,8 +256,8 @@
             />
           </div>
           <p class="note">
-            Every line is a plain text box holding your words and a row of dots. Copy one and that is what you get,
-            because it is all that was ever there. To use it in your own apps, where you type the dots yourself,
+            Every line is a plain text box holding some words and a row of dots. Copy one and that is what you get,
+            because it is all that was ever there. To use it in your own apps,
             <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (2.7 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
@@ -252,7 +268,7 @@
       </section>
 
       <section>
-        <h2 class="big">One pass over "The dog..."</h2>
+        <h2 class="big">One pass over "The dog ..."</h2>
         <p class="section-lede">
           Before a browser draws text it <em>shapes</em> it: it walks along the letters and swaps in different glyphs
           wherever the font has a rule for it. The dots are swapped from left to right, and each swap can see the ones
@@ -260,7 +276,7 @@
         </p>
         <div class="bench pass">
           <span>what you typed</span>
-          <div><i>T</i><i>h</i><i>e</i><i>&nbsp;</i><i>d</i><i>o</i><i>g</i><i>.</i><i>.</i><i>.</i></div>
+          <div><i>T</i><i>h</i><i>e</i><i>&nbsp;</i><i>d</i><i>o</i><i>g</i><i>&nbsp;</i><i>.</i><i>.</i><i>.</i></div>
           <span>words become glyphs</span>
           <div><i class="w">The</i><i class="w">dog</i><i>. 0</i><i>. 1</i><i>. 2</i></div>
           <span>first dot</span>
@@ -282,9 +298,9 @@
             <div>
               <b>Number the dots.</b>
               <p>
-                A dot after a space, or any run of three or more, is swapped for look-alikes numbered 0, 1, 2, 3, 0, 1,
-                2, 3. A dot right after a word is left alone, so ordinary full stops still work. If your phone turns
-                three dots into a single "…", the font turns it back.
+                A dot after a space, and every dot that follows it, is swapped for a look-alike numbered 0, 1, 2, 3, 0,
+                1, 2, 3. Dots right after a word are left alone, so full stops and ellipses still work. If your phone
+                turns three dots into a single "…" after a space, the font turns it back.
               </p>
             </div>
           </li>
@@ -343,8 +359,8 @@ sub the dog dot0' by was;
           <div>
             <h3>JavaScript</h3>
             <ul>
-              <li>Adding enough dots to fill the line, without knowing what they will say</li>
-              <li>Colouring everything after your words red</li>
+              <li>With the red switch on, adding enough dots to fill the line, without knowing what they will say</li>
+              <li>Colouring those words red</li>
               <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
             </ul>
@@ -397,13 +413,14 @@ sub the dog dot0' by was;
         return ruler.getBoundingClientRect().width;
       };
 
-      // Put dots after the words until the line is full. The script picks how many dots; the font picks what they say.
-      // A full stop gets a space after it, or it would count as one of the dots.
+      // Put a space and dots after the words until the line is full. The script picks how many dots; the font picks what
+      // they say.
+      const auto = $('auto');
       function fill(line, words, limit = 60) {
         ruler.style.font = getComputedStyle(line).font;
         ruler.style.fontFamily = "'LLM Sans'";
-        const text = (n) => words + (words.endsWith('.') ? ' ' : '') + '.'.repeat(n);
-        let low = 3;
+        const text = (n) => words + (words.endsWith(' ') ? '' : ' ') + '.'.repeat(n);
+        let low = 1;
         let high = limit;
         while (low < high) {
           const mid = (low + high + 1) >> 1;
@@ -411,44 +428,57 @@ sub the dog dot0' by was;
           else high = mid - 1;
         }
         line.words = words;
+        line.tail = text(low).slice(words.length);
         if (line.value !== text(low)) line.value = text(low);
         line.style.setProperty('--mine', width(words) + 'px');
         // A line too long for its box scrolls and the colours would not, so it stays black.
-        line.classList.toggle('two', width(text(low)) <= line.clientWidth);
+        line.classList.toggle('two', auto.checked && width(text(low)) <= line.clientWidth);
         return low;
       }
 
+      // With the switch off, these are ordinary text boxes and the only thing below that runs is the first click.
       for (const line of lines) {
-        line.words = line.value;
+        line.words = line.defaultValue;
         line.oninput = (e) => {
-          if (e.isComposing) return;
+          if (!auto.checked || e.isComposing) return;
           // Your words end at the cursor, unless there is more than dots after it.
           const at = line.selectionStart;
-          const atEnd = /^[ .\u2026]*$/.test(line.value.slice(at));
-          fill(line, atEnd ? line.value.slice(0, at) : line.value.replace(/ ?[.\u2026]{3,}$/, ''));
+          const text = line.value;
+          if (/^[ .\u2026]*$/.test(text.slice(at))) fill(line, text.slice(0, at));
+          else fill(line, text.endsWith(line.tail) ? text.slice(0, -line.tail.length) : text);
           line.setSelectionRange(at, at);
         };
         line.addEventListener('compositionend', () => line.oninput({}));
 
-        // The first click selects your words, so typing replaces them.
+        // The first click selects what's there, so typing replaces it.
+        const selectMine = () => line.setSelectionRange(0, auto.checked ? line.words.length : line.value.length);
         let fresh = false;
         line.onfocus = () => {
           stopIntro();
           fresh = true;
-          line.setSelectionRange(0, line.words.length);
+          selectMine();
         };
-        // The cursor can't stay in the font's words: a click or a key there goes to the end of yours.
+        // The cursor can't stay in the red words: a click or a key there goes to the end of yours.
         const stayInMine = () => {
           const end = line.words.length;
-          if (line.selectionStart > end) line.setSelectionRange(end, end);
+          if (auto.checked && line.selectionStart > end) line.setSelectionRange(end, end);
         };
         line.onclick = () => {
-          if (fresh) line.setSelectionRange(0, line.words.length);
+          if (fresh) selectMine();
           else stayInMine();
           fresh = false;
         };
         line.onkeydown = stayInMine;
       }
+
+      // Switching on hands the dots at the end of each line to the script; switching off hands them to you.
+      auto.onchange = () => {
+        stopIntro();
+        for (const line of lines) {
+          if (auto.checked) fill(line, line.value.replace(/ [ .\u2026]*$/, ''));
+          else line.classList.remove('two');
+        }
+      };
 
       // Same text boxes, same text: the switch only changes which font draws them.
       const setFace = () => $('sheet').classList.toggle('off', $('face').querySelector(':checked').value !== 'llm');
@@ -466,7 +496,7 @@ sub the dog dot0' by was;
       document.fonts.load("20px 'LLM Sans'").then(() => {
         const refill = () => lines.forEach((line) => fill(line, line.words));
         refill();
-        addEventListener('resize', refill);
+        addEventListener('resize', () => auto.checked && refill());
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         let n = 2;
         intro = setInterval(() => {

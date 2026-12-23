@@ -4,7 +4,7 @@ Usage: python3 tools/make_font.py corpus.txt "Inter[opsz,wght].ttf" font
 Needs: pip install fonttools brotli uharfbuzz. Writes <out>/LLMSans.ttf, .woff2 and test.json.
 
 The model: look at the last 1 to 4 words, say the next one. The font: a dot after a space becomes the next word, and so
-does every dot in a run of three or more. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
+does every dot that follows it. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
 swapped in, so the font reads its own writing.
 """
 
@@ -244,25 +244,26 @@ def build(model, base):
     forms[LETTER] = plain + starts + ends + alones
 
     # ---- Rules that run on every text, in this order. Numbers below refer to places in `lookups`. ----
-    lookups = [None] * 8
+    lookups = [None] * 9
     helpers = []
 
     def helper(lk):
         helpers.append(lk)
         return len(lookups) + len(helpers) - 1
 
-    # 0. "…" is three dots (phones and Macs like to make that swap as you type).
+    # 0. After a space, "…" is three dots (phones and Macs like to make that swap as you type).
     st = ot.MultipleSubst()
     st.mapping = {cmap[0x2026]: [dot] * 3}
-    lookups[0] = lookup(2, [st])
-    # 1. Number the dots that should become words: 0 1 2 3 0 1 2 3 … A dot counts if it follows a numbered one (with or
-    #    without a space between), follows a space, or starts a run of three. The dot in " .5" or " .com" is left alone.
+    split = helper(lookup(2, [st]))
+    lookups[0] = lookup(6, [chain(order, [[space, dot]], [cmap[0x2026]], [], split)])
+    # 1. Number the dots that should become words: 0 1 2 3 0 1 2 3 … A dot counts if it follows a space or a numbered dot
+    #    (with or without a space between). So "end." and "wait..." are left alone, and so are " .5" and " .com".
     number = [helper(swap({dot: p})) for p in phases]
     rules = [chain(order, [[phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
     rules += [chain(order, [[space], [phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
     rules.append(chain(order, [[space]], [dot], [plain + [cmap[ord(d)] for d in '0123456789']]))
     rules.append(chain(order, [[space]], [dot], [], number[0]))
-    rules.append(chain(order, [], [dot], [[dot], [dot]], number[0]))
+
     lookups[1] = lookup(6, rules)
     # 2. A numbered dot swallows the space before it, because the word it becomes brings its own.
     st = ligatures({(space, p): p for p in phases})
@@ -309,6 +310,10 @@ def build(model, base):
             chunk = chunk + part
     chunks.append(chunk)
     lookups[7] = lookup(6, [context_table(c, forms, phases, order) for c in chunks])
+
+    # 8. Every glyph "depends" on the one before it. This swaps nothing, but it marks the whole line as one piece, so an app
+    #    that saves time by reshaping only what changed has to start again from the first word.
+    lookups[8] = lookup(6, [chain(order, [names], names, [])])
 
     gsub = newTable('GSUB')
     gsub.table = t = ot.GSUB()
@@ -420,8 +425,7 @@ def main():
     prompts = [re.sub(r' ([.,!?])', r'\1', p) for p in prompts]
     tests, wrong = [], 0
     for p in prompts:
-        # A prompt that ends in a full stop needs a space, or its full stop joins the run of dots.
-        typed = p + ' ' * p.endswith('.') + '.' * 24
+        typed = p + ' ' + '.' * 24
         want, got = model.write(p, 24), shaped(hb_font, hb, typed, spelled)
         if got != want:
             wrong += 1
@@ -430,6 +434,7 @@ def main():
     # Text without a dot to fill in must be left alone.
     for t in [
         'It is .5 or .com, ok. Yes.',
+        'Wait... what? Well\u2026 ok.',
         'Hello there. The cat sat.. Then a zebra? "Yes," I\'m Bob\'s 3 dogs!',
         'then others: rethink',
     ]:
