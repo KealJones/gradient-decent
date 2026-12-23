@@ -246,11 +246,12 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 
 ## The font one
 
-[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. Type a few words and three or more
-dots, and each dot is drawn as the next word. No WebAssembly, no script. It isn't a neural network. It looks at the
-last one to four words and says what tended to come next.
+[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. Type a few words, then a space and
+a dot, and the dot is drawn as the next word. More dots, more words. No WebAssembly, no script. It isn't a neural
+network. It looks at the last one to four words and says what tended to come next.
 
-- **The dots get numbered** 0, 1, 2, 3, 0, 1… when there are three or more in a row. Shorter runs are left alone.
+- **The dots get numbered** 0, 1, 2, 3, 0, 1… if they follow a space or come three or more in a row. A dot right after a
+  word is an ordinary full stop.
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
   4,000 known words. A second glyph per word includes the space before it, so rules never have to skip spaces.
 - **Each rule is a contextual substitution**: after these words, this dot becomes that word. A shaper applies a lookup

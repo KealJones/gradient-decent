@@ -3,8 +3,8 @@
 Usage: python3 tools/make_font.py corpus.txt "Inter[opsz,wght].ttf" font
 Needs: pip install fonttools brotli uharfbuzz. Writes <out>/LLMSans.ttf, .woff2 and test.json.
 
-The model: look at the last 1 to 4 words, say the next one. The font: every dot in a run of three or more becomes the
-next word. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
+The model: look at the last 1 to 4 words, say the next one. The font: a dot after a space becomes the next word, and so
+does every dot in a run of three or more. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
 swapped in, so the font reads its own writing.
 """
 
@@ -255,13 +255,17 @@ def build(model, base):
     st = ot.MultipleSubst()
     st.mapping = {cmap[0x2026]: [dot] * 3}
     lookups[0] = lookup(2, [st])
-    # 1. Number the dots in a run of three or more: 0 1 2 3 0 1 2 3 …
+    # 1. Number the dots that should become words: 0 1 2 3 0 1 2 3 … A dot counts if it follows a numbered one (with or
+    #    without a space between), follows a space, or starts a run of three. The dot in " .5" or " .com" is left alone.
     number = [helper(swap({dot: p})) for p in phases]
     rules = [chain(order, [[phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
+    rules += [chain(order, [[space], [phases[k - 1]]], [dot], [], number[k]) for k in range(K)]
+    rules.append(chain(order, [[space]], [dot], [plain + [cmap[ord(d)] for d in '0123456789']]))
+    rules.append(chain(order, [[space]], [dot], [], number[0]))
     rules.append(chain(order, [], [dot], [[dot], [dot]], number[0]))
     lookups[1] = lookup(6, rules)
-    # 2. "word ..." is the same as "word...": the first dot swallows the space.
-    st = ligatures({(space, phases[0]): phases[0]})
+    # 2. A numbered dot swallows the space before it, because the word it becomes brings its own.
+    st = ligatures({(space, p): p for p in phases})
     lookups[2] = lookup(4, [st])
     # 3. Mark the first letter of every word (a letter with a letter on its left is not one).
     first = helper(swap({g: g + '.s' for g in plain}))
@@ -423,10 +427,16 @@ def main():
             wrong += 1
             print('MISMATCH', repr(p), '\n  want', want, '\n  got ', got)
         tests.append([typed, want])
-    # Text without a run of dots must be left alone.
-    for t in ['Hello there. The cat sat.. Then a zebra? "Yes," I\'m Bob\'s 3 dogs!', 'then others: rethink']:
+    # Text without a dot to fill in must be left alone.
+    for t in [
+        'It is .5 or .com, ok. Yes.',
+        'Hello there. The cat sat.. Then a zebra? "Yes," I\'m Bob\'s 3 dogs!',
+        'then others: rethink',
+    ]:
         assert shaped(hb_font, hb, t, spelled) == t, shaped(hb_font, hb, t, spelled)
     assert shaped(hb_font, hb, 'The cat \u2026', spelled) == model.write('The cat', 3)
+    for typed, dots in (('The cat .', 1), ('The cat ..', 2), ('The cat . . . . . .', 6), ('The cat . ...', 4)):
+        assert shaped(hb_font, hb, typed, spelled) == model.write('The cat', dots), typed
     json.dump({'dots': 24, 'tests': tests}, open(f'{out}/test.json', 'w'), indent=0)
     font.flavor = 'woff2'
     font.save(f'{out}/LLMSans.woff2')

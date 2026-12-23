@@ -14,8 +14,8 @@
       @font-face {
         font-family: 'LLM Sans';
         src:
-          url('LLMSans.woff2') format('woff2'),
-          url('LLMSans.ttf') format('truetype');
+          url('LLMSans.woff2?v=2') format('woff2'),
+          url('LLMSans.ttf?v=2') format('truetype');
       }
       .tag.font {
         background: #f4f1ea;
@@ -57,6 +57,18 @@
       }
       #sheet .s {
         font-size: 16px;
+      }
+      /* Two colours in one text box: a gradient with a hard edge where your words stop (--mine), seen through the letters. */
+      #sheet:not(.off) input.two {
+        background: linear-gradient(90deg, #14130f var(--mine), #b8371a var(--mine));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        caret-color: #14130f;
+      }
+      #sheet input::selection {
+        background: #ffd23f;
+        color: #14130f;
       }
       /* Taking the font off: same text boxes, same text, any other font. */
       #sheet.off input {
@@ -125,9 +137,10 @@
       <p class="crumb"><a href="../">Gradient Decent</a> / font</p>
       <h1><span>Can a font finish your sentence?</span></h1>
       <p class="lede">
-        LLM Sans is a font with a small language model inside. Type a few words, then three or more dots, and every dot
-        turns into the next word. It's an LLM, sans GPU, sans script, sans WebAssembly: the model is a list of ligature
-        rules, the same feature that joins an f and an i.
+        LLM Sans is a font with a small language model inside. Type a few words, then a space and a dot, and the dot
+        turns into the next word. More dots, more words. It's an LLM, sans GPU, sans script, sans WebAssembly: the model
+        is a list of ligature rules, the same feature that joins an f and an i. On this page you can skip the dots: it
+        fills the line for you.
       </p>
       <p class="answer">
         Yes, at about the level of a distracted toddler. It learned from five million words of children's stories and it
@@ -138,10 +151,11 @@
       <section>
         <div class="bench">
           <h2 class="big">Type in it</h2>
+          <p class="section-lede">
+            Click a line and type. Black is you. Red is the font finishing your sentence. Type a space and a dot to keep
+            its next word.
+          </p>
           <div class="row">
-            <label
-              >dots <input id="dots" type="range" min="0" max="60" value="0" /> <output id="count">0</output></label
-            >
             <button id="off" type="button" aria-pressed="false">Take the font off</button>
           </div>
           <div id="sheet">
@@ -149,32 +163,55 @@
               id="main"
               type="text"
               value="Once upon a time"
-              aria-label="Type here, then add dots"
+              aria-label="Type here and the font finishes the line"
               autocomplete="off"
               spellcheck="false"
             />
-            <input class="l" type="text" value="The dragon.............." aria-label="Sample" spellcheck="false" />
-            <input class="m" type="text" value="My mom said.................." aria-label="Sample" spellcheck="false" />
-            <input class="m" type="text" value="I want to.................." aria-label="Sample" spellcheck="false" />
             <input
-              class="s"
+              class="l"
               type="text"
-              value="The robot.........................."
-              aria-label="Sample"
+              value="The dragon"
+              aria-label="Type here and the font finishes the line"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <input
+              class="m"
+              type="text"
+              value="My mom said"
+              aria-label="Type here and the font finishes the line"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <input
+              class="m"
+              type="text"
+              value="I want to"
+              aria-label="Type here and the font finishes the line"
+              autocomplete="off"
               spellcheck="false"
             />
             <input
               class="s"
               type="text"
-              value="It was.........................."
-              aria-label="Sample"
+              value="The robot"
+              aria-label="Type here and the font finishes the line"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <input
+              class="s"
+              type="text"
+              value="It was"
+              aria-label="Type here and the font finishes the line"
+              autocomplete="off"
               spellcheck="false"
             />
           </div>
           <p class="note">
-            Every line is a plain text box. Copy one and you get your words and a row of dots, because that is all that
-            was ever there. Want it in your own apps? <a href="LLMSans.ttf" download>Download LLMSans.ttf</a> (2.7 MB)
-            and install it like any font.
+            Every line is a plain text box holding your words and a row of dots. Copy one and that is what you get,
+            because it is all that was ever there. To use it in your own apps, where you type the dots yourself,
+            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (2.7 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
             <button id="check" type="button" class="ghost">Check it</button>
@@ -214,9 +251,9 @@
             <div>
               <b>Number the dots.</b>
               <p>
-                In a run of three or more, the dots are swapped for look-alikes numbered 0, 1, 2, 3, 0, 1, 2, 3. One or
-                two dots are left alone, so ordinary full stops still work. If your phone turns three dots into a single
-                "…", the font turns it back.
+                A dot after a space, or any run of three or more, is swapped for look-alikes numbered 0, 1, 2, 3, 0, 1,
+                2, 3. A dot right after a word is left alone, so ordinary full stops still work. If your phone turns
+                three dots into a single "…", the font turns it back.
               </p>
             </div>
           </li>
@@ -275,7 +312,8 @@ sub the dog dot0' by was;
           <div>
             <h3>JavaScript</h3>
             <ul>
-              <li>Moving the slider changes how many dots are in the box</li>
+              <li>Adding enough dots to fill the line, without knowing what they will say</li>
+              <li>Colouring everything after your words red</li>
               <li>The button that takes the font off</li>
               <li>The check</li>
             </ul>
@@ -317,24 +355,69 @@ sub the dog dot0' by was;
 
     <script>
       const $ = (id) => document.getElementById(id);
-      const main = $('main');
-      const dots = $('dots');
+      const lines = [...document.querySelectorAll('#sheet input')];
 
-      // The slider only edits the text: it leaves your words alone and puts this many dots after them.
-      function setDots(n) {
-        main.value = main.value.replace(/[.\u2026]{3,}$/, '') + '.'.repeat(n);
-        main.scrollLeft = main.scrollWidth;
-        dots.value = n;
-        $('count').textContent = n;
-      }
-      dots.oninput = () => (stopIntro(), setDots(+dots.value));
-      main.oninput = () => {
-        stopIntro();
-        const run = main.value.match(/[.\u2026]{3,}$/);
-        const n = run ? run[0].replaceAll('\u2026', '...').length : 0;
-        dots.value = n;
-        $('count').textContent = n;
+      // A hidden copy of a line, to measure how wide some text would be in it.
+      const ruler = document.createElement('span');
+      ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:0;top:0';
+      document.body.append(ruler);
+      const width = (text) => {
+        ruler.textContent = text;
+        return ruler.getBoundingClientRect().width;
       };
+
+      // Put dots after the words until the line is full. The script picks how many dots; the font picks what they say.
+      // A full stop gets a space after it, or it would count as one of the dots.
+      function fill(line, words, limit = 60) {
+        ruler.style.font = getComputedStyle(line).font;
+        ruler.style.fontFamily = "'LLM Sans'";
+        const text = (n) => words + (words.endsWith('.') ? ' ' : '') + '.'.repeat(n);
+        let low = 3;
+        let high = limit;
+        while (low < high) {
+          const mid = (low + high + 1) >> 1;
+          if (width(text(mid)) <= line.clientWidth) low = mid;
+          else high = mid - 1;
+        }
+        line.words = words;
+        if (line.value !== text(low)) line.value = text(low);
+        line.style.setProperty('--mine', width(words) + 'px');
+        // A line too long for its box scrolls and the colours would not, so it stays black.
+        line.classList.toggle('two', width(text(low)) <= line.clientWidth);
+        return low;
+      }
+
+      for (const line of lines) {
+        line.words = line.value;
+        line.oninput = (e) => {
+          if (e.isComposing) return;
+          // Your words end at the cursor, unless there is more than dots after it.
+          const at = line.selectionStart;
+          const atEnd = /^[ .\u2026]*$/.test(line.value.slice(at));
+          fill(line, atEnd ? line.value.slice(0, at) : line.value.replace(/ ?[.\u2026]{3,}$/, ''));
+          line.setSelectionRange(at, at);
+        };
+        line.addEventListener('compositionend', () => line.oninput({}));
+
+        // The first click selects your words, so typing replaces them.
+        let fresh = false;
+        line.onfocus = () => {
+          stopIntro();
+          fresh = true;
+          line.setSelectionRange(0, line.words.length);
+        };
+        // The cursor can't stay in the font's words: a click or a key there goes to the end of yours.
+        const stayInMine = () => {
+          const end = line.words.length;
+          if (line.selectionStart > end) line.setSelectionRange(end, end);
+        };
+        line.onclick = () => {
+          if (fresh) line.setSelectionRange(0, line.words.length);
+          else stayInMine();
+          fresh = false;
+        };
+        line.onkeydown = stayInMine;
+      }
 
       $('off').onclick = () => {
         const off = $('sheet').classList.toggle('off');
@@ -342,16 +425,22 @@ sub the dog dot0' by was;
         $('off').setAttribute('aria-pressed', off);
       };
 
-      // On arrival, add dots one at a time. Any touch stops it.
+      // On arrival, the first line fills in one dot at a time. A click in any line finishes it.
       let intro = 0;
-      const stopIntro = () => clearInterval(intro);
-      main.onfocus = stopIntro;
+      function stopIntro() {
+        if (!intro) return;
+        clearInterval(intro);
+        intro = 0;
+        fill(lines[0], lines[0].words);
+      }
       document.fonts.load("20px 'LLM Sans'").then(() => {
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setDots(12);
+        const refill = () => lines.forEach((line) => fill(line, line.words));
+        refill();
+        addEventListener('resize', refill);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         let n = 2;
         intro = setInterval(() => {
-          setDots(++n);
-          if (n >= 12) stopIntro();
+          if (fill(lines[0], lines[0].words, ++n) < n) stopIntro();
         }, 260);
       });
 
