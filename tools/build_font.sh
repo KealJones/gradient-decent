@@ -10,6 +10,9 @@ if [ ! -s "$D/counts/4.bin" ]; then
   g++ -std=c++20 -O3 -march=native -o "$D/count_words" tools/count_words.cpp
   "$D/count_words" "$D/corpus.txt" "$D/blocked.txt" 4000 "$D/counts"
 fi
-[ -s "$D/Inter.ttf" ] || curl -fL -o "$D/Inter.ttf" \
-  'https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf'
-python3 tools/make_font.py "$D/counts" "$D/Inter.ttf" "$D/test.txt" font
+google=https://raw.githubusercontent.com/google/fonts/main/ofl
+[ -s "$D/RobotoFlex.ttf" ] || curl -fL -o "$D/RobotoFlex.ttf" \
+  "$google/robotoflex/RobotoFlex%5BGRAD%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf"
+[ -s "$D/RobotoSerif.ttf" ] || curl -fL -o "$D/RobotoSerif.ttf" \
+  "$google/robotoserif/RobotoSerif%5BGRAD%2Copsz%2Cwdth%2Cwght%5D.ttf"
+python3 tools/make_font.py "$D/counts" "$D" "$D/test.txt" font

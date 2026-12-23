@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LLM Sans, the specimen</title>
+    <meta
+      name="description"
+      content="A type specimen for LLM Sans: thin to black, condensed to wide, sans to serif, with a language model inside that guesses your next words."
+    />
+    <link rel="stylesheet" href="../llm-sans.css?v=8" />
+    <style>
+      /* ---- Every section is a poster: two colours, edge to edge. ---- */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #14130f;
+        color: #f4f1ea;
+        overflow-x: hidden;
+        font-size: 17px;
+        line-height: 1.45;
+      }
+      section {
+        position: relative;
+        overflow: hidden;
+        padding: clamp(20px, 3vw, 44px);
+        background: var(--back);
+        color: var(--ink);
+      }
+      /* The real font only where it has something to say. Everything that wiggles uses the letters alone, which is far quicker. */
+      .llm:not(.guess, .say) {
+        font-family: 'LLM Sans Letters';
+      }
+      p,
+      h1,
+      h2 {
+        margin: 0;
+        font-weight: inherit;
+      }
+      a {
+        color: inherit;
+      }
+      .cap {
+        --wght: 500;
+        max-width: 44ch;
+        font-size: 17px;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        min-height: 44px;
+        padding: 8px 18px;
+        border: 2px solid currentColor;
+        border-radius: 0;
+        background: none;
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--back);
+      }
+      :focus-visible {
+        outline: 3px solid currentColor;
+        outline-offset: 3px;
+      }
+      #hold {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 9;
+        --ink: #f4f1ea;
+        --back: #14130f;
+        background: #14130f;
+        color: #f4f1ea;
+      }
+
+      /* ---- The name ---- */
+      #name {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-height: 100svh;
+        gap: 12px;
+        touch-action: pan-y;
+      }
+      #name nav,
+      #name footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 32px;
+      }
+      #name footer {
+        padding-right: 150px; /* room for the button */
+      }
+      #name h1 {
+        align-self: center;
+        font-size: min(37vw, 46svh);
+        line-height: 0.86;
+        white-space: nowrap;
+      }
+      #name h1 span {
+        display: block;
+      }
+
+      /* ---- The fox ---- */
+      #fox {
+        padding-inline: 0;
+      }
+      #fox div {
+        width: max-content;
+        white-space: pre;
+        line-height: 1.02;
+        animation: slide var(--time) linear infinite var(--way, normal);
+        will-change: transform;
+      }
+      @keyframes slide {
+        to {
+          transform: translateX(-50%);
+        }
+      }
+      .still #fox div {
+        animation-play-state: paused;
+      }
+
+      /* ---- Everything at once ---- */
+      #lab .pad {
+        margin: 0 calc(-1 * clamp(20px, 3vw, 44px));
+        font-size: calc(var(--size, 96) * 1px);
+        line-height: 1.08;
+        min-height: 46svh;
+      }
+      #lab .pad textarea,
+      #lab .pad .copy {
+        padding: 10px clamp(20px, 3vw, 44px);
+      }
+      .panel {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+        gap: 28px 48px;
+        padding-top: 20px;
+        border-top: 2px solid;
+      }
+      .panel h2 {
+        --wght: 800;
+        font-size: 22px;
+      }
+      .panel label {
+        display: grid;
+        grid-template-columns: 7.5em 1fr 3em;
+        gap: 12px;
+        align-items: center;
+        min-height: 40px;
+      }
+      .panel input {
+        width: 100%;
+        min-width: 0;
+        accent-color: var(--ink);
+      }
+      .panel output {
+        text-align: right;
+      }
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 24px;
+      }
+      .swatch {
+        width: 44px;
+        padding: 0;
+        --wght: 900;
+        background: var(--b);
+        color: var(--i);
+        border-color: var(--i);
+        font-size: 22px;
+      }
+      .swatch:hover,
+      .swatch[aria-pressed='true'] {
+        background: var(--i);
+        color: var(--b);
+      }
+
+      /* ---- Sans to serif ---- */
+      #turn {
+        min-height: 100svh;
+        display: grid;
+        align-content: space-between;
+        gap: 20px;
+        cursor: crosshair;
+        touch-action: pan-y;
+      }
+      #turn .huge {
+        font-size: min(43vw, 74svh);
+        line-height: 0.95;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      /* ---- Lines that all end at the same place ---- */
+      #poster .line {
+        display: block;
+        width: max-content;
+        white-space: pre;
+        line-height: 0.9;
+        padding: 0.03em 0;
+        transition: font-variation-settings 0.7s cubic-bezier(0.6, 0, 0.2, 1);
+        transform-origin: 0 0;
+      }
+      #poster .lines {
+        margin-block: 0 24px;
+        cursor: pointer;
+      }
+
+      /* ---- What it says next ---- */
+      #next .say {
+        font-size: clamp(30px, 6.6vw, 104px);
+        line-height: 1.16;
+      }
+      #next .cap,
+      #grid .cap,
+      #wall .cap {
+        margin-bottom: 28px;
+      }
+
+      /* ---- Weight against width ---- */
+      #grid table {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+        font-size: clamp(26px, 8.4vw, 132px);
+        line-height: 1;
+      }
+      #grid td {
+        padding: 0;
+        text-align: center;
+      }
+
+      /* ---- Every letter ---- */
+      #wall .all {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(clamp(44px, 5.6vw, 84px), 1fr));
+        font-size: clamp(26px, 3.4vw, 52px);
+        line-height: 1.5;
+        text-align: center;
+      }
+      #wall .all span {
+        transition: font-variation-settings 0.9s;
+      }
+      #wall .all span:hover {
+        --wght: 1000;
+        --SERF: 100;
+        --wdth: 130;
+        transition-duration: 0.08s;
+        background: var(--ink);
+        color: var(--back);
+      }
+
+      /* ---- Small print ---- */
+      #print {
+        padding-bottom: 96px; /* room for the button */
+      }
+      #print .cols {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+        gap: 32px 48px;
+      }
+      #print h2 {
+        font-size: 30px;
+        line-height: 1.15;
+        margin-bottom: 10px;
+      }
+    </style>
+  </head>
+  <body class="llm">
+    <button id="hold" class="llm" type="button" aria-pressed="false">Hold still</button>
+
+    <section id="name" style="--back: #ff4a1c; --ink: #1c0500">
+      <nav><a href="../">How a font can finish your sentence</a><a href="../LLMSans.ttf" download>Download it</a></nav>
+      <h1 aria-label="LLM Sans"></h1>
+      <footer>
+        <p class="llm cap">A sans that can turn into a serif, and guess what you'll say next. Move over the letters.</p>
+        <p class="llm cap">Hairline to black, condensed to wide, upright to slanted. One file.</p>
+      </footer>
+    </section>
+
+    <section
+      id="fox"
+      style="--back: #1230d8; --ink: #ffe14a"
+      aria-label="The quick brown fox jumped over the lazy dog"
+    ></section>
+
+    <section id="lab" style="--back: #f4f1ea; --ink: #14130f">
+      <div class="pad">
+        <textarea class="llm" aria-label="Type here" spellcheck="false" autocomplete="off">
+The quick brown fox jumped over the lazy dog. I want to </textarea>
+      </div>
+      <div class="panel">
+        <div id="mine"><h2 class="llm">What you type</h2></div>
+        <div id="its"><h2 class="llm">What it guesses</h2></div>
+      </div>
+      <div class="tools">
+        <button type="button" class="llm" id="wiggle" aria-pressed="false">Wiggle</button>
+        <button type="button" class="llm" id="shuffle">Shuffle</button>
+        <button type="button" class="llm" id="reset">Reset</button>
+        <span id="colours" class="tools" style="margin: 0"></span>
+      </div>
+    </section>
+
+    <section id="turn" style="--back: #0c3b2e; --ink: #ffb3d1">
+      <p class="llm cap">Left is sans, right is serif. Up is thin, down is black.</p>
+      <p class="llm huge">Ragk</p>
+      <p class="llm cap" id="where"></p>
+    </section>
+
+    <section id="poster" style="--back: #ffd21f; --ink: #c4007a">
+      <div class="lines"></div>
+      <p class="llm cap">Every line is stretched to the edge with the width slider. Tap for another.</p>
+    </section>
+
+    <section id="next" style="--back: #101010; --ink: #7dffb2">
+      <p class="llm cap">The bright part is typed. The faint part is the font talking, with sliders of its own.</p>
+      <div id="says"></div>
+    </section>
+
+    <section id="grid" style="--back: #ffb3d1; --ink: #7a0019">
+      <p class="llm cap">
+        Thin to black, top to bottom. Condensed to wide, left to right. Press a key or tap to change the letter.
+      </p>
+      <table aria-hidden="true"></table>
+    </section>
+
+    <section id="wall" style="--back: #14130f; --ink: #f4f1ea">
+      <p class="llm cap">Every letter in it. Touch one.</p>
+      <div class="all"></div>
+    </section>
+
+    <section id="print" style="--back: #f4f1ea; --ink: #14130f">
+      <div class="cols">
+        <div>
+          <h2 class="llm" style="--wght: 900; --wdth: 80">Small, sans</h2>
+          <p class="llm">
+            The model is a list of contextual rules, the feature that lets a script font change a letter to suit its
+            neighbours. It looks at the last four words at most, and picks the one that most often came next in 470
+            million words of film dialogue and chats.
+          </p>
+        </div>
+        <div style="--SERF: 100">
+          <h2 class="llm" style="--wght: 900; --wdth: 80">Small, serif</h2>
+          <p class="llm">
+            The sans is Roboto Flex and the serif is Roboto Serif. They were drawn as separate fonts, so a script traced
+            every letter in both, worked out which point on one goes with which point on the other, and joined them with
+            a slider. Only Q and g cheat: they swap halfway.
+          </p>
+        </div>
+        <div>
+          <h2 class="llm" style="--wght: 900; --wdth: 80; --SERF: 50">Take it</h2>
+          <p class="llm">
+            <a href="../LLMSans.ttf" download>Download LLMSans.ttf</a>, install it, and most apps will show the sliders.
+            It's free under the <a href="../OFL.txt">Open Font License</a>.
+            <a href="https://github.com/KealJones/gradient-decent/blob/main/font/README.md">The scripts that make it</a>
+            are there too.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <script type="module">
+      import { ghostText } from '../ghost.js?v=8';
+
+      const $ = (s) => document.querySelector(s);
+      const make = (tag, className = '', text = '') => {
+        const e = document.createElement(tag);
+        e.className = className;
+        e.textContent = text;
+        return e;
+      };
+      // Rounded, so letters at almost the same setting share one, which is much less work for the browser.
+      const STEP = { wght: 10, wdth: 1, slnt: 0.5, SERF: 2, WRDS: 1, GINK: 2, GWGT: 10, GWDT: 1, GSLN: 0.5, GSRF: 2 };
+      const set = (e, values) => {
+        for (const k in values) e.style.setProperty(`--${k}`, Math.round(values[k] / (STEP[k] ?? 1)) * (STEP[k] ?? 1));
+      };
+      const wave = (t, seconds, shift = 0) => 0.5 - 0.5 * Math.cos((t / seconds + shift) * 2 * Math.PI);
+      const between = (a, b, t) => a + (b - a) * t;
+      const pick = (list) => list[(Math.random() * list.length) | 0];
+
+      // ---- One clock for the whole page. A section only moves while it's on screen. ----
+      const movers = new Map();
+      const seen = new Set();
+      const eye = new IntersectionObserver((changes) => {
+        for (const c of changes) c.isIntersecting ? seen.add(c.target) : seen.delete(c.target);
+      });
+      const move = (section, draw) => {
+        movers.set(section, draw);
+        eye.observe(section);
+        draw(0.4);
+      };
+      let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let time = 0;
+      let last = 0;
+      const tick = (now) => {
+        time += Math.min(now - last, 100) / 1000;
+        last = now;
+        if (!still) for (const s of seen) movers.get(s)(time);
+        requestAnimationFrame(tick);
+      };
+      const setStill = () => {
+        document.body.classList.toggle('still', still);
+        $('#hold').setAttribute('aria-pressed', still);
+        $('#hold').textContent = still ? 'Wiggle again' : 'Hold still';
+      };
+      $('#hold').onclick = () => {
+        still = !still;
+        setStill();
+      };
+
+      // ---- The name: each letter gets heavier the closer you are ----
+      {
+        const letters = [];
+        for (const word of ['LLM', 'Sans']) {
+          const line = $('#name h1').appendChild(make('span'));
+          line.ariaHidden = 'true';
+          for (const c of word) letters.push(line.appendChild(make('i', 'llm', c)));
+        }
+        letters.forEach((l) => (l.style.fontStyle = 'normal'));
+        let hand = null;
+        const section = $('#name');
+        const draw = (t) => {
+          const middles = letters.map((l) => l.getBoundingClientRect());
+          letters.forEach((l, i) => {
+            const b = middles[i];
+            const near = hand
+              ? Math.max(
+                  0,
+                  1 - Math.hypot(hand.x - b.x - b.width / 2, hand.y - b.y - b.height / 2) / (innerWidth * 0.45),
+                )
+              : wave(t, 5, i * 0.13);
+            set(l, { wght: between(100, 1000, near), wdth: between(70, 140, near), SERF: 100 * wave(t, 11, i * 0.07) });
+          });
+        };
+        section.onpointermove = (e) => {
+          hand = e;
+          if (still) draw(time);
+        };
+        section.onpointerleave = () => (hand = null);
+        move(section, draw);
+      }
+
+      // ---- The fox ----
+      {
+        const rows = [
+          [8, 34, { wght: 1000, wdth: 25 }],
+          [13, 62, { wght: 100, wdth: 151 }],
+          [10, 40, { wght: 800, SERF: 100, wdth: 70 }],
+          [6, 55, { wght: 400, slnt: -12 }],
+          [15, 48, { wght: 1000, wdth: 151 }],
+          [9, 70, { wght: 200, SERF: 100, slnt: -12 }],
+        ];
+        const lines = rows.map(([size, seconds, style], i) => {
+          const line = $('#fox').appendChild(
+            make('div', 'llm', 'The quick brown fox jumped over the lazy dog.  '.repeat(4)),
+          );
+          line.style.fontSize = `max(${size}vw, 40px)`;
+          line.style.setProperty('--time', `${seconds * 2}s`);
+          if (i % 2) line.style.setProperty('--way', 'reverse');
+          line.ariaHidden = 'true';
+          set(line, style);
+          return line;
+        });
+        move($('#fox'), (t) => set(lines[2], { SERF: 100 * wave(t, 6) }));
+      }
+
+      // ---- Everything at once ----
+      const colours = [
+        ['#f4f1ea', '#14130f'],
+        ['#ff4a1c', '#1c0500'],
+        ['#1230d8', '#ffe14a'],
+        ['#0c3b2e', '#ffb3d1'],
+        ['#ffd21f', '#c4007a'],
+        ['#101010', '#7dffb2'],
+        ['#ffb3d1', '#7a0019'],
+      ];
+      {
+        const pad = $('#lab .pad');
+        const place = ghostText(pad, $('#lab textarea'));
+        const sliders = {
+          wght: ['Weight', 100, 400, 1000, '#mine'],
+          wdth: ['Width', 25, 100, 151, '#mine'],
+          slnt: ['Slant', -12, 0, 0, '#mine'],
+          SERF: ['Serif', 0, 0, 100, '#mine'],
+          size: ['Size', 24, Math.min(110, Math.max(44, innerWidth / 11)), 260, '#mine'],
+          WRDS: ['Words ahead', 0, 3, 12, '#its'],
+          GINK: ['Ink', 0, 50, 100, '#its'],
+          GWGT: ['Weight', -300, 0, 600, '#its'],
+          GWDT: ['Width', -75, 0, 51, '#its'],
+          GSLN: ['Slant', -12, 0, 12, '#its'],
+          GSRF: ['Serif', -100, 0, 100, '#its'],
+        };
+        const now = {};
+        const inputs = {};
+        const show = () => {
+          for (const k in now) {
+            inputs[k].value = now[k];
+            // The guess's sliders add to yours, so show them as "+200".
+            const n = Math.round(Math.abs(now[k]));
+            const adds = k[0] === 'G' && k !== 'GINK' && n;
+            inputs[k].nextElementSibling.textContent = adds ? (now[k] > 0 === (k !== 'GSLN') ? '+' : '−') + n : n;
+          }
+          set(pad, now);
+          place();
+        };
+        const wiggle = (on) => $('#wiggle').setAttribute('aria-pressed', on);
+        for (const [k, [name, low, normal, high, where]] of Object.entries(sliders)) {
+          const label = $(where).appendChild(make('label', '', name));
+          const input = label.appendChild(make('input'));
+          Object.assign(input, { type: 'range', min: low, max: high, step: 'any' });
+          // Slant is a negative number inside the font. Leaning further should still be further right.
+          if (/slnt|GSLN/.test(k)) input.style.direction = 'rtl';
+          label.append(make('output'));
+          inputs[k] = input;
+          now[k] = normal;
+          input.oninput = () => {
+            wiggle(false);
+            now[k] = +input.value;
+            if (k === 'WRDS') now[k] = Math.round(now[k]);
+            show();
+          };
+        }
+        $('#wiggle').onclick = (e) => wiggle(e.target.getAttribute('aria-pressed') !== 'true');
+        $('#reset').onclick = () => {
+          wiggle(false);
+          for (const k in now) now[k] = sliders[k][2];
+          show();
+        };
+        const colour = (i) => {
+          $('#lab').style.setProperty('--back', colours[i][0]);
+          $('#lab').style.setProperty('--ink', colours[i][1]);
+          [...$('#colours').children].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+        };
+        colours.forEach(([back, ink], i) => {
+          const b = $('#colours').appendChild(make('button', 'llm swatch', 'a'));
+          b.type = 'button';
+          b.ariaLabel = `Colours ${i + 1}`;
+          b.style.cssText = `--b: ${back}; --i: ${ink}`;
+          b.onclick = () => colour(i);
+        });
+        $('#shuffle').onclick = () => {
+          wiggle(false);
+          for (const k of ['wght', 'wdth', 'GWGT', 'GWDT'])
+            now[k] = between(sliders[k][1], sliders[k][3], Math.random());
+          now.SERF = pick([0, 0, 43, 100, 100]);
+          now.slnt = pick([0, 0, -12]);
+          now.GSRF = pick([0, 100, -100]);
+          now.GSLN = pick([0, 0, -12, 12]);
+          now.GINK = pick([30, 50, 50, 80]);
+          colour((Math.random() * colours.length) | 0);
+          show();
+        };
+        colour(0);
+        move($('#lab'), (t) => {
+          if ($('#wiggle').getAttribute('aria-pressed') !== 'true') return;
+          now.wght = between(100, 1000, wave(t, 9));
+          now.wdth = between(25, 151, wave(t, 13, 0.2));
+          now.SERF = 100 * wave(t, 7);
+          now.GWGT = between(-300, 600, wave(t, 5));
+          now.GSLN = between(-12, 12, wave(t, 6));
+          show();
+        });
+        Promise.all([document.fonts.load("20px 'LLM Sans'"), document.fonts.load("20px 'LLM Sans Letters'")]).then(
+          show,
+        );
+      }
+
+      // ---- Sans to serif ----
+      {
+        const section = $('#turn');
+        let hand = null;
+        const draw = (t) => {
+          const x = hand ? hand[0] : wave(t, 6);
+          const y = hand ? hand[1] : wave(t, 10, 0.1);
+          const values = { SERF: 100 * x, wght: between(100, 1000, y), wdth: between(100, 62, y) };
+          set($('#turn .huge'), values);
+          $('#where').textContent = `Serif ${Math.round(values.SERF)}, weight ${Math.round(values.wght)}`;
+        };
+        section.onpointermove = (e) => {
+          const b = section.getBoundingClientRect();
+          hand = [(e.clientX - b.x) / b.width, (e.clientY - b.y) / b.height];
+          draw(time);
+        };
+        section.onpointerleave = () => (hand = null);
+        move(section, draw);
+      }
+
+      // ---- Lines that all end at the same place ----
+      {
+        const words = [
+          'No graphics card',
+          'no script',
+          'no WebAssembly',
+          'JUST LETTERS',
+          'with opinions',
+          'about your next',
+          'word',
+        ];
+        const box = $('#poster .lines');
+        const lines = words.map((w) => box.appendChild(make('span', 'llm line', w)));
+        const ruler = box.appendChild(make('span', 'llm'));
+        ruler.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
+        const fit = (fresh) => {
+          const wide = box.clientWidth;
+          for (const line of lines) {
+            if (fresh)
+              set(line, {
+                wght: pick([100, 250, 500, 800, 1000, 1000]),
+                SERF: pick([0, 0, 100]),
+                slnt: pick([0, 0, 0, -12]),
+              });
+            line.dataset.size ||= 0;
+            if (fresh) line.dataset.size = between(0.07, 0.2, Math.random());
+            ruler.style.setProperty('--wght', line.style.getPropertyValue('--wght'));
+            ruler.style.setProperty('--SERF', line.style.getPropertyValue('--SERF'));
+            ruler.textContent = line.textContent;
+            // Find the width setting that reaches the edge. If even the narrowest or widest can't, change the size.
+            let size = line.dataset.size * wide;
+            let [low, high] = [25, 151];
+            for (let i = 0; i < 8; i++) {
+              const middle = (low + high) / 2;
+              ruler.style.setProperty('--wdth', middle);
+              ruler.style.fontSize = `${size}px`;
+              if (ruler.getBoundingClientRect().width > wide) high = middle;
+              else low = middle;
+            }
+            size *= wide / ruler.getBoundingClientRect().width;
+            line.style.setProperty('--wdth', ruler.style.getPropertyValue('--wdth'));
+            line.style.fontSize = `${size}px`;
+          }
+        };
+        const start = () => fit(true);
+        document.fonts.load("20px 'LLM Sans Letters'").then(start);
+        box.onclick = start;
+        addEventListener('resize', () => fit(false));
+        let beat = 0;
+        move($('#poster'), (t) => {
+          if (t - beat > 3.2) {
+            beat = t;
+            start();
+          }
+        });
+      }
+
+      // ---- What it says next ----
+      {
+        const starts = [
+          ['Hello, how are y', { wght: 300 }],
+          ['Once upon a', { wght: 700, SERF: 100, GSLN: -12 }],
+          ['I want to ', { wght: 1000, wdth: 60, GWGT: -300, GSRF: 100 }],
+          ["Don't forget to ", { wght: 200, wdth: 120, GWGT: 600, GWDT: -60 }],
+          ['Do you want to ', { wght: 500, SERF: 100, GSRF: -100, GWGT: 400 }],
+          ['Thank you so ', { wght: 900, wdth: 40, GWDT: 51 }],
+        ];
+        const lines = starts.map(([text, style]) => {
+          const p = $('#says').appendChild(make('p', 'llm say', text));
+          p.dataset.text = text;
+          set(p, style);
+          return p;
+        });
+        // One line at a time, since every new number of words means running the whole model.
+        const ahead = lines.map((p, i) => i + 1);
+        let beat = 0;
+        move($('#next'), (t) => {
+          const n = Math.floor(t * 4);
+          if (n === beat) return;
+          beat = n;
+          const i = n % lines.length;
+          ahead[i] = (ahead[i] % 9) + 1;
+          lines[i].style.setProperty('--ahead', ahead[i]);
+        });
+      }
+
+      // ---- Weight against width ----
+      {
+        const cells = [];
+        const [down, across] = [5, 8];
+        for (let y = 0; y < down; y++) {
+          const row = $('#grid table').insertRow();
+          for (let x = 0; x < across; x++) {
+            const cell = row.insertCell();
+            cell.className = 'llm';
+            cell.textContent = 'a';
+            cells.push([cell, x, y]);
+            set(cell, { wght: between(100, 1000, y / (down - 1)), wdth: between(25, 151, x / (across - 1)) });
+          }
+        }
+        const change = (letter) => cells.forEach(([cell]) => (cell.textContent = letter));
+        $('#grid table').onclick = () => change(pick([...'RagQKefs&28?Wk']));
+        addEventListener('keydown', (e) => {
+          if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.target.matches('textarea, input'))
+            return;
+          change(e.key);
+        });
+        move($('#grid'), (t) => {
+          for (const [cell, x, y] of cells) set(cell, { SERF: 100 * wave(t, 5, (x + y) * -0.05) });
+        });
+      }
+
+      // ---- Every letter ----
+      {
+        const ranges = [[33, 126], [161, 172], [174, 383], [8211, 8230]]; // prettier-ignore
+        const skip = /[\u2015-\u2017\u201b\u201f\u2023-\u2025\u0149\u017f]/;
+        for (const [from, to] of ranges)
+          for (let c = from; c <= to; c++) {
+            const s = String.fromCharCode(c);
+            if (!skip.test(s)) $('#wall .all').append(make('span', 'llm', s));
+          }
+      }
+
+      setStill();
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

@@ -9,67 +9,26 @@
       content="LLM Sans is a font with a language model in it. As you type, the font shows the words it expects next. No script, no WebAssembly."
     />
     <link rel="stylesheet" href="../lib/page.css?v=7" />
+    <!-- The whole model arrives in the font this loads. Nothing else on the page knows any words. -->
+    <link rel="stylesheet" href="llm-sans.css?v=8" />
     <style>
-      /* The whole model arrives in this one rule. Nothing else on the page knows any words. */
-      @font-face {
-        font-family: 'LLM Sans';
-        src:
-          url('LLMSans.woff2?v=7') format('woff2'),
-          url('LLMSans.ttf?v=7') format('truetype');
-      }
       .tag.font {
         background: #f4f1ea;
       }
 
-      /* ---- The specimen sheet: a text box, set in the font. ---- */
+      /* ---- The text box. llm-sans.css does the rest. ---- */
       .pad {
-        position: relative;
-        overflow: hidden;
         background: #f4f1ea;
         color: #14130f;
         border-radius: 8px;
+        font-size: clamp(26px, 4.2vw, 40px);
+        line-height: 1.3;
       }
       .pad:focus-within {
         box-shadow: 0 0 0 2px var(--hot);
       }
-      /* The text box, an invisible copy of it for finding where the text ends, and the guess. All three are set alike. */
-      .pad textarea,
-      .pad .copy,
-      .pad .guess {
-        display: block;
-        width: 100%;
-        margin: 0;
-        border: 0;
-        padding: 16px 20px;
-        background: none;
-        color: inherit;
-        font: clamp(26px, 4.2vw, 40px) / 1.3 'LLM Sans';
-        font-variation-settings: 'WRDS' 0;
-        letter-spacing: normal;
-        white-space: pre-wrap;
-        overflow-wrap: break-word;
-      }
       .pad textarea {
         min-height: calc(5.2em + 32px); /* four lines, so the demo doesn't make the page jump */
-        resize: none;
-        overflow: hidden;
-        outline: 0;
-      }
-      .pad .copy,
-      .pad .guess {
-        position: absolute;
-        top: 0;
-        left: 0;
-        pointer-events: none;
-      }
-      .pad .copy {
-        visibility: hidden;
-      }
-      .pad .guess {
-        width: max-content;
-        padding: 0;
-        white-space: pre;
-        font-variation-settings: inherit;
       }
       #sheet.off textarea,
       #sheet.off .copy {
@@ -85,18 +44,24 @@
         align-items: center;
         margin: 0 0 14px;
       }
-      #dial {
+      #dials {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 24px;
+        font-size: 14px;
+      }
+      #dials label {
         display: flex;
         gap: 10px;
         align-items: center;
         min-height: 44px;
-        font-size: 14px;
       }
-      #dial input {
+      #dials input {
+        width: 110px;
         accent-color: var(--hot);
       }
-      #dial output {
-        min-width: 2ch;
+      #dials output {
+        min-width: 4ch;
       }
       /* The font switch: two radio buttons drawn as one control, each name set in its own font. */
       #face {
@@ -211,14 +176,18 @@
               <label><input type="radio" name="face" value="llm" checked /><span>LLM Sans</span></label>
               <label><input type="radio" name="face" value="helvetica" /><span>Helvetica</span></label>
             </fieldset>
-            <label id="dial"
-              >words ahead <input id="ahead" type="range" min="0" max="12" value="3" />
-              <output id="count">3</output></label
-            >
+            <div id="dials">
+              <label>words ahead <input id="WRDS" type="range" min="0" max="12" value="3" /><output>3</output></label>
+              <label
+                >weight <input id="wght" type="range" min="100" max="1000" value="400" /><output>400</output></label
+              >
+              <label>serif <input id="SERF" type="range" min="0" max="100" value="0" /><output>0</output></label>
+            </div>
           </div>
           <div id="sheet" class="pad">
             <textarea
               id="box"
+              class="llm"
               placeholder="Type something"
               aria-label="Type here"
               autocomplete="off"
@@ -226,9 +195,10 @@
             ></textarea>
           </div>
           <p class="note">
-            It's a plain text box holding only what you typed. The dial is a variable font axis called WRDS, the same
-            kind of thing as a weight slider. To use it in your own apps,
-            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (10.4 MB) and install it like any font.
+            It's a plain text box holding only what you typed. Words ahead is a slider in the font itself, the same kind
+            of thing as weight. There are ten, and <a href="specimen/">the specimen</a> shows them all off. To use it in
+            your own apps, <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (14.6 MB) and install it like any
+            font.
           </p>
           <div class="row" style="margin: 16px 0 0">
             <button id="check" type="button" class="ghost">Check it</button>
@@ -282,8 +252,7 @@
               <b>Read the words.</b>
               <p>
                 The first and last letter of each word get marked, then the letters of any of 4,000 known words are
-                joined into one glyph. The marks stop it from finding "the" inside "then". Each word glyph is drawn from
-                the ordinary letters, so nothing looks different.
+                joined into one glyph. The marks stop it from finding "the" inside "then".
               </p>
             </div>
           </li>
@@ -307,9 +276,9 @@
             <div>
               <b>Check it against your letters.</b>
               <p>
-                If the answer starts with what you typed, answer and letters are swapped for one glyph with your part
-                solid and the rest faint. If it does not, the font falls back to the commonest word that starts that
-                way.
+                If the answer starts with what you typed, answer and letters are swapped for one glyph that will be
+                drawn with your part solid and the rest faint. If it does not, the font falls back to the commonest word
+                that starts that way.
               </p>
             </div>
           </li>
@@ -319,8 +288,19 @@
             <div>
               <b>Guess what comes after.</b>
               <p>
-                It adds one question for every word on the dial and runs the same 300,000 rules again for each. They go
-                left to right and see their own answers, so the second guess already knows about the first.
+                It adds one question for every word on the slider and runs the same 300,000 rules again. They go left to
+                right and see their own answers, so the second guess already knows about the first.
+              </p>
+            </div>
+          </li>
+
+          <li>
+            <span class="tag font">Font</span>
+            <div>
+              <b>Turn words back into letters.</b>
+              <p>
+                Nothing has been drawn yet: the word glyphs are blank. The last rule splits each one into its letters,
+                so only the letters need to know about weight, width, slant and serif, not all 38,000 glyphs.
               </p>
             </div>
           </li>
@@ -330,19 +310,20 @@
             <div>
               <b>Hang it on the end.</b>
               <p>
-                The faint words are zero units wide, so your cursor stays where it was. Each one is attached to the end
-                of the one before, the way accents stack on a letter.
+                The faint letters are zero units wide, so your cursor stays where it was. Each one is attached to the
+                end of the one before, the way accents stack on a letter.
               </p>
             </div>
           </li>
           <li>
             <span class="tag font">Font</span>
             <div>
-              <b>Fake the transparency.</b>
+              <b>Make it see-through.</b>
               <p>
-                A font can only say "ink" or "no ink". So the faint letters are cut into diagonal slivers, a bit less
-                than half of them ink, too fine to see at most sizes. Your screen blurs them into grey. Zoom in and they
-                show.
+                Newer colour fonts can say "the text's colour, at 45%", which works in Chrome, Edge and Firefox. Safari
+                can't do that yet and only understands ink or no ink, so for Safari there's a second set of faint
+                letters cut into fine lines that blur into grey. This page fades the guess with CSS instead, so it looks
+                the same everywhere.
               </p>
             </div>
           </li>
@@ -368,12 +349,12 @@ sub how are question' by you.ghost;
           <div>
             <h3>JavaScript</h3>
             <ul>
-              <li>Passing the dial's number to <code>font-variation-settings</code></li>
+              <li>Passing the sliders' numbers to <code>font-variation-settings</code></li>
               <li>Typing the demo, until you click</li>
               <li>
                 Keeping the guess at the end of the text. The font would guess at the end of every wrapped line, so the
-                box has the dial at 0, and the last few words are drawn again on top with it turned up, cropped to just
-                the guess
+                box has words ahead at 0, and the last few words are drawn again on top with it turned up, cropped to
+                just the guess
               </li>
               <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
@@ -387,8 +368,8 @@ sub how are question' by you.ghost;
         <ul class="says">
           <li>
             <strong>It's right.</strong> The font was run through HarfBuzz, the shaper Chrome uses, on 423 bits of text
-            at five dial settings, and drew the same words in the same places as a plain Python copy of the model every
-            time. The button above does a smaller check in your browser, by comparing pixels.
+            at nine slider settings, and drew the same letters in the same places as a plain Python copy of the model
+            every time. The button above does a smaller check in your browser, by comparing pixels.
           </li>
           <li>
             <strong>It's not smart.</strong> On things people really typed to a chatbot, which it had never seen, its
@@ -409,62 +390,31 @@ sub how are question' by you.ghost;
         </ul>
         <p class="note">
           Built by <a href="https://github.com/KealJones/gradient-decent/blob/main/tools/make_font.py">make_font.py</a>.
-          The letters are <a href="https://github.com/rsms/inter">Inter</a>, and the font is under the same
+          The letters are <a href="https://github.com/TypeNetwork/Roboto-Flex">Roboto Flex</a> turning into
+          <a href="https://github.com/googlefonts/RobotoSerif">Roboto Serif</a>, and the font is under the same
           <a href="OFL.txt">Open Font License</a>.
+          <a href="https://github.com/KealJones/gradient-decent/blob/main/font/README.md">How to rebuild it</a>.
         </p>
       </section>
     </main>
 
-    <script>
+    <script type="module">
+      import { ghostText } from './ghost.js?v=8';
+
       const $ = (id) => document.getElementById(id);
-
-      // The dial is a font axis. The font does the rest.
-      const setAhead = () => {
-        $('count').textContent = $('ahead').value;
-        $('sheet').style.fontVariationSettings = `'WRDS' ${$('ahead').value}`;
-      };
-      $('ahead').oninput = setAhead;
-
-      // A text box that wraps. The font guesses at the end of every line it is given, and a wrapped box is many lines. So
-      // the box itself has the dial at 0, and the end of the text is drawn once more as a single line with the dial turned
-      // up, placed so both end at the same spot, and cropped so only the guess shows. The script never knows what it says.
-      const pad = $('sheet');
       const box = $('box');
-      const [copy, guess] = ['copy', 'guess'].map((name) => {
-        const div = document.createElement('div');
-        div.className = name;
-        div.ariaHidden = 'true';
-        return pad.appendChild(div);
-      });
-      const place = () => {
-        const text = box.value;
-        // The copy wraps exactly like the box, so an empty mark at its end is where the text ends.
-        const mark = document.createElement('span');
-        mark.textContent = '\u200b';
-        copy.replaceChildren(text, mark);
-        const style = getComputedStyle(box);
-        const line = parseFloat(style.lineHeight);
-        box.style.height = `${copy.offsetHeight + line}px`; // always a spare line at the bottom
+      const place = ghostText($('sheet'), box);
 
-        // The last few words are all the model looks at. Start at a word so it never sees half of one.
-        guess.textContent = text.match(/(?:\S+[^\S\n]+){0,8}\S*$/)[0];
-        const width = guess.getBoundingClientRect().width;
-        const edge = pad.getBoundingClientRect();
-        const end = mark.getBoundingClientRect();
-        let x = end.left - edge.left;
-        let y = end.top + end.height / 2 - edge.top - line / 2;
-        // Near the right edge the next word would wrap, so the guess does too. The rest of a half-typed word stays put.
-        const margin = parseFloat(style.paddingLeft);
-        const room = pad.clientWidth - margin - x;
-        if (room < 4 * parseFloat(style.fontSize) && !/[a-z]$/i.test(text)) {
-          x = margin;
-          y += line;
+      // Every slider is one of the font's own. The font does the rest.
+      const sliders = $('dials').querySelectorAll('input');
+      const setDials = () => {
+        for (const s of sliders) {
+          s.nextElementSibling.textContent = s.value;
+          $('sheet').style.setProperty(`--${s.id}`, s.value);
         }
-        guess.style.transform = `translate(${x - width}px, ${y}px)`;
-        guess.style.clipPath = `inset(-1em -200em -1em ${width}px)`;
+        place();
       };
-      box.addEventListener('input', place);
-      addEventListener('resize', place);
+      for (const s of sliders) s.oninput = setDials;
 
       // The demo: types the start of a sentence, waits so you can read the guess, rubs it out and types another. The first
       // click clears it for good.
@@ -516,7 +466,7 @@ sub how are question' by you.ghost;
       $('face').onchange = setFace;
 
       // Browsers may remember both across a reload.
-      setAhead();
+      setDials();
       setFace();
 
       // The check. Every ghost can also be typed directly, as a private character. So: draw a line, then draw the same
@@ -524,7 +474,7 @@ sub how are question' by you.ghost;
       // plain model's answers (tools/make_font.py writes it), at one word ahead.
       window.selfTest = async () => {
         await document.fonts.load("20px 'LLM Sans'");
-        const { tests } = await (await fetch('test.json?v=7')).json();
+        const { tests } = await (await fetch('test.json?v=8')).json();
         const c = document.createElement('canvas');
         c.width = 900;
         c.height = 32;

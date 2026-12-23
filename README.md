@@ -247,8 +247,8 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 ## The font one
 
 [`font/`](font/) is LLM Sans: a language model stored in a font as contextual rules. As you type, it draws the words it
-expects next, see-through, and finishes the one you are in the middle of. How many it shows is a variable font axis,
-`WRDS`, from 0 to 12. No WebAssembly, no script. It isn't a neural network. It looks at the last one to four words and says
+expects next, see-through, and finishes the one you are in the middle of. How many it shows is a slider in the font, next to
+weight, width, slant and serif. The guess has its own set. [The specimen](font/specimen/index.html) shows them all. No WebAssembly, no script. It isn't a neural network. It looks at the last one to four words and says
 what tended to come next. The name still holds up: *sans* means "without", so it's an LLM, sans the LLM.
 
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
@@ -259,10 +259,14 @@ what tended to come next. The name still holds up: *sans* means "without", so it
 - **Half-typed words are guessed first and checked after.** The question goes in front of the letters. If the answer
   starts with them, a ligature of answer and letters draws your part solid and the rest faint. If not, the letters alone
   become the commonest word that starts that way.
-- **The model runs up to 13 times but is stored once.** One pass is for the word being typed and one for each word after it.
-  The later lookups point at the first one's tables. Rules are indexed by the last word, so each pass only tries a few.
-- **The transparency is fake.** A font can only say "ink" or "no ink", so ghosts are cut into fine diagonal slivers that a
-  screen blurs into grey. It works in any colour, and in Safari, which can't do see-through font colours that follow the text.
+- **The model runs twice.** Once for the word being typed, and once for everything after it: going left to right, every
+  answer is a word that answers the next question. Rules are indexed by the last word, so each step only tries a few.
+- **The last rule turns words back into letters.** So only the letters change with the weight, width, slant and serif
+  sliders. The serif one turns [Roboto Flex](https://github.com/TypeNetwork/Roboto-Flex) into
+  [Roboto Serif](https://github.com/googlefonts/RobotoSerif), two fonts that were never drawn to do that:
+  [`tools/letters.py`](tools/letters.py) traces every letter in both and works out which points go together.
+- **The transparency is real where it can be.** Newer colour fonts can say "the text's colour, at 45%", in Chrome, Edge and
+  Firefox. For Safari there's a second set of ghosts cut into fine lines that blur into grey.
 - **Ghosts have no width**, so the cursor doesn't move. Each is attached to the end of the last one with mark positioning,
   the way accents stack.
 - **The axis picks which rules run.** It has no outlines to blend; it uses feature variations to swap in a rule that adds
@@ -272,11 +276,11 @@ what tended to come next. The name still holds up: *sans* means "without", so it
 - **A last rule does nothing on purpose.** It ties every glyph to the one before it. While you type, Chrome reshapes only
   the end of the line, and without this rule the new letters can't see the words. `tools/check_font.cjs` tests it.
 
-Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at five axis settings, the font drew the same words in the
+Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at nine slider settings, the font drew the same letters in the
 same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. It learned from 470
 million words of film and TV subtitles and chats, and its guess was the right next word 15.3% of the time on things people
 really typed to a chatbot, which it had never seen. It is all one feature,
-`calt`, so `font-variant-ligatures: no-contextual` turns it into plain Inter.
+`calt`, so `font-variant-ligatures: no-contextual` turns it into a plain font.
 
 [llama.ttf](https://github.com/fuglede/llama.ttf) got a neural network into a font first, with a HarfBuzz WebAssembly
 feature that is off by default. [Shellvetica](https://eieio.games/shellvetica/), a Unix shell in a font, is what set
@@ -284,7 +288,7 @@ this one off.
 
 `tools/build_font.sh` rebuilds it from nothing. [`font/README.md`](font/README.md) says how, and how to change it.
 
-The font is under the [Open Font License](font/OFL.txt), like Inter.
+The font is under the [Open Font License](font/OFL.txt), like the Roboto fonts it's drawn from.
 
 ## Run it
 
