@@ -1,12 +1,12 @@
 # Gradient Decent
 
-Parts of the browser that were built for drawing and styling, used as accidental calculators to run small neural
-networks: the page layout engine, canvas blend modes, CSS colour maths and 3D transforms, the Web Audio graph and an
-SVG filter. No WebGPU, WebGL or WASM in the forward pass.
+Parts of the browser that were built for drawing and styling, used as accidental calculators to run small neural and
+language models: the page layout engine, canvas blend modes, CSS colour maths and 3D transforms, the Web Audio graph,
+an SVG filter and a font's ligature rules. No WebGPU, WebGL or WASM in the forward pass.
 
 None of it is useful and all of it is slow. It's a goofy experiment: the point was to see whether each one could be
 done at all, and then to check that it gets the right answer. Every page runs a real model, explains the trick step by
-step, and races it against a plain JavaScript copy of the same model. The source of every page is commented, so you
+step, and is checked against a plain copy of the same model (most race a JavaScript one). The source of every page is commented, so you
 can follow along in view-source.
 
 The name is the joke. Gradient descent is how models get trained. Nothing on these pages trains anything (the few
@@ -15,10 +15,11 @@ colours and gradients. So it's gradient, and it's decent.
 
 Live at https://kealjones.com/gradient-decent/.
 
-There are nine so far:
+There are ten so far:
 
 | | model | what it does |
 |---|---|---|
+| [`font/`](font/) | next-word counts from 4.9 million words of [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), 110,000 rules | LLM Sans, a font you can install. Type a few words and some dots, and every dot becomes the next word. |
 | [`lorem/`](lorem/) | a 31K-weight attention model trained here on Cicero's *De Finibus* | You always pour lorem ipsum into a page layout; this page layout writes its own. Attention, rotary positions and a feed-forward layer as box sizes, typeset into a fake magazine. |
 | [`layout/`](layout/) | the same model as `css/` | The same babble with no arithmetic written anywhere: every number is the size of a box, and page layout does the sums. |
 | [`chat/`](chat/) | [raincandy-u/TinyChat-1776K](https://huggingface.co/raincandy-u/TinyChat-1776K) (Apache 2.0), 1.8M weights, 3 layers | Multi-turn chat at the level of a three-year-old. No world knowledge. |
@@ -242,6 +243,41 @@ In headless Chrome 153 the boxes picked the same piece as a plain JavaScript cop
 score within 0.012, at a bit over half a second a piece for 66,368 boxes: roughly 4,000 times slower than
 JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and `tools/export_lorem.py` writes
 `lorem/model.json`.
+
+## The font one
+
+[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. Type a few words and three or more
+dots, and each dot is drawn as the next word. No WebAssembly, no script. It isn't a neural network. It looks at the
+last one to four words and says what tended to come next.
+
+- **The dots get numbered** 0, 1, 2, 3, 0, 1… when there are three or more in a row. Shorter runs are left alone.
+- **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
+  4,000 known words. A second glyph per word includes the space before it, so rules never have to skip spaces.
+- **Each rule is a contextual substitution**: after these words, this dot becomes that word. A shaper applies a lookup
+  from left to right and lets each step see earlier swaps, so one pass writes the whole line and the font reads
+  its own writing.
+- **The dice were rolled ahead of time.** Always taking the likeliest word goes in circles. There are four fixed rolls,
+  and the number on the dot says which one it uses.
+
+Run through HarfBuzz (the shaper Chrome uses), the font spelled out the same text as a plain Python copy of the model
+on 200 prompts out of 200, 24 dots each. `window.selfTest()` compares the drawn pixels in the browser. On stories
+it had never seen, its first choice was the right next word or punctuation mark 36.7% of the time. A line that wraps
+loses its memory, because each line is shaped by itself, and copying the text gives you dots.
+
+[llama.ttf](https://github.com/fuglede/llama.ttf) got a neural network into a font first, with a HarfBuzz WebAssembly
+feature that is off by default. [Shellvetica](https://eieio.games/shellvetica/), a Unix shell in a font, is what set
+this one off.
+
+Rebuild it in about a minute, from
+[TinyStoriesV2-GPT4-valid.txt](https://huggingface.co/datasets/roneneldan/TinyStories) and
+[Inter](https://github.com/google/fonts/tree/main/ofl/inter):
+
+```
+pip install fonttools brotli uharfbuzz
+python3 tools/make_font.py TinyStoriesV2-GPT4-valid.txt "Inter[opsz,wght].ttf" font
+```
+
+The font is under the [Open Font License](font/OFL.txt), like Inter.
 
 ## Run it
 

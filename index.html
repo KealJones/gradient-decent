@@ -6,7 +6,7 @@
     <title>Gradient Decent</title>
     <meta
       name="description"
-      content="Small neural networks run by parts of the browser that were never meant for maths: page layout, canvas blend modes, CSS colours and transforms, Web Audio and SVG filters. Slow, goofy, and checked against plain JavaScript."
+      content="Small neural networks run by parts of the browser that were never meant for maths: page layout, canvas blend modes, CSS colours and transforms, Web Audio, SVG filters and fonts. Slow, goofy, and checked against plain JavaScript."
     />
     <link rel="stylesheet" href="lib/page.css?v=6" />
     <style>
@@ -57,6 +57,9 @@
       .tag.layout {
         background: #ff9ecb;
       }
+      .tag.font {
+        background: #f4f1ea;
+      }
       .tag.audio {
         background: #8fb4ff;
       }
@@ -67,9 +70,9 @@
       <h1><span>Gradient Decent</span></h1>
       <p class="lede">
         Parts of the browser that were built for drawing and styling, used as accidental calculators to run small neural
-        networks: the page layout engine, canvas blend modes, CSS colour maths and 3D transforms, the Web Audio graph
-        and an SVG filter. None of it is useful and all of it is slow. The point was to see whether it could be done at
-        all, and then to check that it gets the right answer.
+        networks: the page layout engine, canvas blend modes, CSS colour maths and 3D transforms, the Web Audio graph,
+        an SVG filter and a font. None of it is useful and all of it is slow. The point was to see whether it could be
+        done at all, and then to check that it gets the right answer.
       </p>
       <p class="answer">
         The name is the joke. Gradient descent is how models get trained. Nothing on these pages trains anything (the
@@ -80,11 +83,20 @@
       <section>
         <h2 class="big">The experiments</h2>
         <p class="section-lede">
-          Each page runs a real model, shows the browser feature doing the work, walks through how it works, and races
-          it against a plain JavaScript copy of the same model so you can check the answers and see what the trick
-          costs. Speeds are from headless Chrome on a modest test machine.
+          Each page runs a real model, shows the browser feature doing the work, walks through how it works, and checks
+          it against a plain copy of the same model. Most of them race a JavaScript version too, so you can see what the
+          trick costs. Speeds are from headless Chrome on a modest test machine.
         </p>
         <div class="cards">
+          <a class="card" href="font/">
+            <span class="tag font">Font</span>
+            <b>Can a font finish your sentence?</b>
+            <p>
+              LLM Sans is a font you can install. Type a few words and some dots, and its ligature rules turn every dot
+              into the next word of a wobbly children's story.
+            </p>
+            <span class="facts">110,000 rules · 4,000 words · under a millisecond a word</span>
+          </a>
           <a class="card" href="lorem/">
             <span class="tag layout">Layout</span>
             <b>Can page layout write lorem ipsum?</b>
@@ -173,8 +185,8 @@
         <ul class="says">
           <li>
             <strong>The maths has to be done by something that wasn't meant for it.</strong> A blend mode, a colour
-            function, a transform, a reverb, a layout pass, a filter. Not WebGPU, WebGL or WASM, which is how everyone
-            else does it.
+            function, a transform, a reverb, a layout pass, a filter, a ligature. Not WebGPU, WebGL or WASM, which is
+            how everyone else does it.
           </li>
           <li>
             <strong>JavaScript is allowed for the bookkeeping.</strong> Every page says exactly which steps are script
