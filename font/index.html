@@ -14,8 +14,8 @@
       @font-face {
         font-family: 'LLM Sans';
         src:
-          url('LLMSans.woff2?v=4') format('woff2'),
-          url('LLMSans.ttf?v=4') format('truetype');
+          url('LLMSans.woff2?v=5') format('woff2'),
+          url('LLMSans.ttf?v=5') format('truetype');
       }
       .tag.font {
         background: #f4f1ea;
@@ -58,6 +58,10 @@
       #sheet .s {
         font-size: 16px;
       }
+      /* The guess is a contextual alternate, so CSS can switch it off. The red lines are already full of guesses. */
+      #sheet input.two {
+        font-variant-ligatures: no-contextual;
+      }
       /* Two colours in one text box: a gradient with a hard edge where your words stop (--mine), seen through the letters. */
       #sheet:not(.off) input.two {
         background: linear-gradient(90deg, #14130f var(--mine), #b8371a var(--mine));
@@ -98,6 +102,7 @@
       /* The font switch: two radio buttons drawn as one control, each name set in its own font. */
       #face {
         display: flex;
+        align-items: center;
         margin: 0;
         padding: 3px;
         border: 1px solid var(--line);
@@ -115,7 +120,7 @@
         padding: 9px 18px;
         border-radius: 6px;
         color: var(--dim);
-        font: 17px 'LLM Sans';
+        font: 17px/1.3 'LLM Sans';
         cursor: pointer;
       }
       #face label + label span {
@@ -178,9 +183,9 @@
       <p class="crumb"><a href="../">Gradient Decent</a> / font</p>
       <h1><span>Can a font finish your sentence?</span></h1>
       <p class="lede">
-        LLM Sans is a font with a small language model inside. Type a few words, then a space and a dot, and the dot
-        turns into the next word. More dots, more words. It's an LLM, sans GPU, sans script, sans WebAssembly: the model
-        is a list of ligature rules, the same feature that joins an f and an i.
+        LLM Sans is a font with a small language model inside. Type, and it shows you the word it expects next, thin and
+        slanted. Type a space and a dot, and the dot turns into that word. More dots, more words. It's an LLM, sans GPU,
+        sans script, sans WebAssembly: the model is a list of ligature rules, the same feature that joins an f and an i.
       </p>
       <p class="answer">
         Yes, at about the level of a distracted toddler. It learned from five million words of children's stories and it
@@ -192,8 +197,8 @@
         <div class="bench">
           <h2 class="big">Type in it</h2>
           <p class="section-lede">
-            Click a line and type some words, a space, and as many dots as you like. Every dot is a word. Switch to
-            Helvetica to see what's really there.
+            Click a line and type. The thin word is the font's guess at your next one. A space and a dot makes it say
+            it, and every dot after that is another word. Switch to Helvetica to see what's really there.
           </p>
           <div class="row">
             <fieldset id="face">
@@ -258,7 +263,7 @@
           <p class="note">
             Every line is a plain text box holding some words and a row of dots. Copy one and that is what you get,
             because it is all that was ever there. To use it in your own apps,
-            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (2.7 MB) and install it like any font.
+            <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (3.8 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
             <button id="check" type="button" class="ghost">Check it</button>
@@ -329,6 +334,17 @@
           <li>
             <span class="tag font">Font</span>
             <div>
+              <b>Show the guess.</b>
+              <p>
+                If the last thing on the line is a word it knows, the font puts a dot nobody typed after it, and the
+                same rules turn that into a thin, slanted word. It is zero units wide, so your cursor stays where it
+                was. Apps can turn it off: it is filed under "contextual alternates".
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="tag font">Font</span>
+            <div>
               <b>Roll fake dice.</b>
               <p>
                 Always saying the likeliest word gets stuck in circles, and a font has no random numbers. So the dice
@@ -351,7 +367,7 @@ sub the dog dot0' by was;
             <h3>The font</h3>
             <ul>
               <li>Finding the words you typed</li>
-              <li>Choosing every new word</li>
+              <li>Choosing every new word, and guessing the next</li>
               <li>Capital letters and punctuation</li>
               <li>Drawing it</li>
             </ul>
@@ -404,27 +420,24 @@ sub the dog dot0' by was;
       const $ = (id) => document.getElementById(id);
       const lines = [...document.querySelectorAll('#sheet input')];
 
-      // A hidden copy of a line, to measure how wide some text would be in it.
-      const ruler = document.createElement('span');
-      ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:0;top:0';
-      document.body.append(ruler);
-      const width = (text) => {
-        ruler.textContent = text;
-        return ruler.getBoundingClientRect().width;
-      };
+      // Measures how wide some text will be drawn. On a canvas, because Safari measures page text one chunk at a time,
+      // so it thinks the dots are as narrow as dots. Without optimizeLegibility, Chrome's canvas does the same.
+      const ruler = document.createElement('canvas').getContext('2d');
+      const width = (text) => ruler.measureText(text).width;
 
       // Put a space and dots after the words until the line is full. The script picks how many dots; the font picks what
       // they say.
       const auto = $('auto');
       function fill(line, words, limit = 60) {
-        ruler.style.font = getComputedStyle(line).font;
-        ruler.style.fontFamily = "'LLM Sans'";
+        ruler.font = `${getComputedStyle(line).fontSize} 'LLM Sans'`;
+        ruler.textRendering = 'optimizeLegibility';
         const text = (n) => words + (words.endsWith(' ') ? '' : ' ') + '.'.repeat(n);
+        const room = auto.checked ? 0 : 1; // leave space for the guess
         let low = 1;
         let high = limit;
         while (low < high) {
           const mid = (low + high + 1) >> 1;
-          if (width(text(mid)) <= line.clientWidth) low = mid;
+          if (width(text(mid + room)) <= line.clientWidth) low = mid;
           else high = mid - 1;
         }
         line.words = words;
@@ -464,11 +477,17 @@ sub the dog dot0' by was;
           if (auto.checked && line.selectionStart > end) line.setSelectionRange(end, end);
         };
         line.onclick = () => {
-          if (fresh) selectMine();
-          else stayInMine();
-          fresh = false;
+          if (!fresh) return stayInMine();
+          // Safari moves the cursor once more after the click, so select again after that, unless typing has begun.
+          setTimeout(() => {
+            if (fresh) selectMine();
+            fresh = false;
+          });
         };
-        line.onkeydown = stayInMine;
+        line.onkeydown = () => {
+          fresh = false;
+          stayInMine();
+        };
       }
 
       // Switching on hands the dots at the end of each line to the script; switching off hands them to you.
@@ -516,7 +535,9 @@ sub the dog dot0' by was;
         g.font = "20px 'LLM Sans'";
         // Without this, Chrome's canvas hands the font one word at a time and it can't see what came before.
         g.textRendering = 'optimizeLegibility';
-        const draw = (text) => {
+        // The # is there so the line doesn't end in a word, which would add a guess.
+        const draw = (line) => {
+          const text = line + '#';
           g.clearRect(0, 0, c.width, c.height);
           g.fillText(text, 4, 23);
           return new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer);

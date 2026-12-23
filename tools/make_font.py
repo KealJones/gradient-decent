@@ -4,7 +4,7 @@ Usage: python3 tools/make_font.py corpus.txt "Inter[opsz,wght].ttf" font
 Needs: pip install fonttools brotli uharfbuzz. Writes <out>/LLMSans.ttf, .woff2 and test.json.
 
 The model: look at the last 1 to 4 words, say the next one. The font: a dot after a space becomes the next word, and so
-does every dot that follows it. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
+does every dot that follows it. The word it expects next is always drawn, thin and slanted, after the last one. One left-to-right pass of a contextual substitution does it, and the pass sees the words it has already
 swapped in, so the font reads its own writing.
 """
 
@@ -13,6 +13,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Subsetter
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables as ot
@@ -122,7 +124,7 @@ def coverage(names, order):
     return c
 
 
-def lookup(kind, subtables):
+def lookup(kind, subtables, skip_spaces=False):
     """Wrapped as an extension lookup so its offsets are 32-bit: the tables are far bigger than 64 KB."""
     wrapped = []
     for st in subtables:
@@ -130,7 +132,8 @@ def lookup(kind, subtables):
         ext.Format, ext.ExtensionLookupType, ext.ExtSubTable = 1, kind, st
         wrapped.append(ext)
     lk = ot.Lookup()
-    lk.LookupType, lk.LookupFlag, lk.SubTable, lk.SubTableCount = 7, 0, wrapped, len(wrapped)
+    lk.LookupType, lk.SubTable, lk.SubTableCount = 7, wrapped, len(wrapped)
+    lk.LookupFlag = 4 if skip_spaces else 0  # 4 means "ignore ligatures", which is what the space is filed under
     return lk
 
 
@@ -158,21 +161,25 @@ def record(index):
 
 
 def chain(order, before, glyphs, after, index=None):
-    """One rule: if `glyphs` has `before` on its left and `after` on its right, run lookup `index` (or do nothing)."""
+    """One rule: if `glyphs` (a set, or a list of sets in a row) has `before` on its left and `after` on its right, run
+    lookup `index` on the first of them (or do nothing)."""
+    run = glyphs if isinstance(glyphs[0], list) else [glyphs]
     st = ot.ChainContextSubst()
     st.Format = 3
     st.BacktrackCoverage = [coverage(g, order) for g in before]
-    st.InputCoverage = [coverage(glyphs, order)]
+    st.InputCoverage = [coverage(g, order) for g in run]
     st.LookAheadCoverage = [coverage(g, order) for g in after]
-    st.BacktrackGlyphCount, st.InputGlyphCount, st.LookAheadGlyphCount = len(before), 1, len(after)
+    st.BacktrackGlyphCount, st.InputGlyphCount, st.LookAheadGlyphCount = len(before), len(run), len(after)
     st.SubstLookupRecord = [] if index is None else [record(index)]
     st.SubstCount = len(st.SubstLookupRecord)
     return st
 
 
 def build(model, base):
-    # Inter at its display size, which is as close to Helvetica as an open font gets. Latin only, no features.
+    # Inter at its display size, which is as close to Helvetica as an open font gets. Latin only, no features. The thin
+    # one is for the ghost word.
     font = instantiateVariableFont(TTFont(base), {'opsz': 32, 'wght': 400})
+    thin = instantiateVariableFont(TTFont(base), {'opsz': 32, 'wght': 200})
     keep = Subsetter()
     keep.options.layout_features, keep.options.hinting = [], False
     keep.options.name_IDs, keep.options.notdef_outline = [0, 1, 2, 3, 4, 5, 6, 13, 14], True
@@ -190,19 +197,21 @@ def build(model, base):
 
     names = font.getGlyphOrder()
 
-    def add(name, parts, indent=0):
-        """A glyph made of other glyphs set side by side, after an optional indent."""
+    def add(name, parts, indent=0, slant=0):
+        """A glyph made of other glyphs set side by side, after an optional indent. Slanted ones take up no room."""
         x = indent
         g = Glyph()
         g.numberOfContours, g.components = -1, []
         for part in parts:
             c = GlyphComponent()
             c.glyphName, c.x, c.y, c.flags = part, x, 0, 0x4
+            if slant:
+                c.transform = [[1, 0], [slant, 1]]
             g.components.append(c)
             x += hmtx[part][0]
         glyf.glyphs[name] = g
         g.recalcBounds(glyf)
-        hmtx[name] = (x, g.xMin)
+        hmtx[name] = (0 if slant else x, g.xMin)
         names.append(name)
 
     # Letters that start a word, end a word, or are a whole word. They look the same; they're notes to later rules.
@@ -212,13 +221,25 @@ def build(model, base):
             add(g + tag, [g])
     # The dots, numbered 0 to 3 so each knows which roll of the dice is its own.
     phases = [f'dot{k}' for k in range(K)]
-    for p in phases:
+    # Ghosts are numbered the same way. A ghost is a dot nobody typed, so it says what the next dot would say.
+    ghosts = [f'ghost{k}' for k in range(K)]
+    for p in phases + ghosts:
         add(p, [dot])
+    outlines = thin.getGlyphSet()
+    for g in plain + [cmap[ord(p)] for p in PUNCT]:
+        shape, pen = DecomposingRecordingPen(outlines), TTGlyphPen(None)
+        outlines[g].draw(shape)
+        shape.replay(pen)
+        name = g + '.thin'
+        glyf.glyphs[name] = pen.glyph()
+        glyf.glyphs[name].recalcBounds(glyf)
+        hmtx[name] = (thin['hmtx'][g][0], glyf.glyphs[name].xMin)
+        names.append(name)
 
     def spell(word):
         return [apostrophe if c == "'" else cmap[ord(c)] for c in word]
 
-    # Four pictures of each word: with or without a capital, with or without the space before it.
+    # Six pictures of each word, with or without a capital: typed, written by a dot (which brings its own space), and ghost.
     forms, sticks = defaultdict(list), {}
     for w in model.vocab:
         for cap in (False, True):
@@ -230,11 +251,12 @@ def build(model, base):
                 marked = [seq[0] + '.s', *seq[1:-1], seq[-1] + '.e']
             add(tight, seq)
             add(spaced, [tight], hmtx[space][0])
-            sticks[(space, *marked)] = spaced
+            add(f'{w}.{int(cap)}.g', [g + '.thin' for g in seq], hmtx[space][0], slant=0.2)
             sticks[tuple(marked)] = tight
             forms[w] += [tight, spaced]
     for p in PUNCT:
         forms[p] = [cmap[ord(p)]]
+        add(forms[p][0] + '.g', [forms[p][0] + '.thin'], slant=0.2)
     font.setGlyphOrder(names)
     glyf.glyphOrder = names
     font['maxp'].numGlyphs = len(names)
@@ -244,7 +266,7 @@ def build(model, base):
     forms[LETTER] = plain + starts + ends + alones
 
     # ---- Rules that run on every text, in this order. Numbers below refer to places in `lookups`. ----
-    lookups = [None] * 9
+    lookups = [None] * 10
     helpers = []
 
     def helper(lk):
@@ -265,26 +287,34 @@ def build(model, base):
     rules.append(chain(order, [[space]], [dot], [], number[0]))
 
     lookups[1] = lookup(6, rules)
-    # 2. A numbered dot swallows the space before it, because the word it becomes brings its own.
-    st = ligatures({(space, p): p for p in phases})
-    lookups[2] = lookup(4, [st])
-    # 3. Mark the first letter of every word (a letter with a letter on its left is not one).
+    # 2. Mark the first letter of every word (a letter with a letter on its left is not one).
     first = helper(swap({g: g + '.s' for g in plain}))
-    lookups[3] = lookup(6, [chain(order, [plain + starts], plain, []), chain(order, [], plain, [], first)])
-    # 4. Mark the last letter. A first letter that is also last is a whole word.
+    lookups[2] = lookup(6, [chain(order, [plain + starts], plain, []), chain(order, [], plain, [], first)])
+    # 3. Mark the last letter. A first letter that is also last is a whole word.
     last = helper(swap({**{g: g + '.e' for g in plain}, **{g + '.s': g + '.b' for g in plain}}))
     both = plain + starts
-    lookups[4] = lookup(6, [chain(order, [], both, [both]), chain(order, [], both, [], last)])
-    # 5. Known words become single glyphs. One-letter words are a swap when there's no space to join.
-    lookups[5] = lookup(4, [ligatures({k: v for k, v in sticks.items() if len(k) > 1})])
-    lookups[6] = swap({k[0]: v for k, v in sticks.items() if len(k) == 1})
+    lookups[3] = lookup(6, [chain(order, [], both, [both]), chain(order, [], both, [], last)])
+    # 4, 5. Known words become single glyphs. One-letter words are a swap.
+    lookups[4] = lookup(4, [ligatures({k: v for k, v in sticks.items() if len(k) > 1})])
+    lookups[5] = swap({k[0]: v for k, v in sticks.items() if len(k) == 1})
+    # 6. The space before a dot is swallowed by whatever is on its left, because the word the dot becomes brings its own.
+    #    It can't go the other way: Safari makes any glyph that starts with a space exactly one space wide.
+    known = [f'{w}.{c}' for w in model.vocab for c in (0, 1)] + [cmap[ord(p)] for p in PUNCT] + phases
+    left = known + ends + alones
+    swallow = helper(lookup(4, [ligatures({(g, space): g for g in left})]))
+    lookups[6] = lookup(6, [chain(order, [], [left, [space]], [phases], swallow)])
+    # 7. If a known word or a dot is the last thing on the line, put a ghost after it.
+    st = ot.MultipleSubst()
+    st.mapping = {g: [g, ghosts[0]] for g in known} | {p: [p, ghosts[(k + 1) % K]] for k, p in enumerate(phases)}
+    haunt = helper(lookup(2, [st]))
+    lookups[7] = lookup(6, [chain(order, [], known, [names]), chain(order, [], known, [], haunt)], skip_spaces=True)
 
-    # 7. The language model. Each rule reads "after these words, this dot becomes that word".
+    # 8. The language model. Each rule reads "after these words, this dot becomes that word". It looks past spaces.
     say = {}
 
-    def saying(glyph):
+    def saying(glyph, ghost):
         if glyph not in say:
-            say[glyph] = helper(swap({p: glyph for p in phases}))
+            say[glyph] = helper(swap({p: glyph for p in phases} | {g: ghost for g in ghosts}))
         return say[glyph]
 
     by_last = defaultdict(list)
@@ -293,11 +323,11 @@ def build(model, base):
             if len(ctx) > 1 and model.predict(ctx[1:], k) == w:
                 continue
             if w in PUNCT:
-                out = forms[w][0]
+                out, ghost = forms[w][0], forms[w][0] + '.g'
             else:
                 cap = w in model.proper or not ctx or ctx[-1] in ENDS
-                out = f'{w}.{int(cap)}' + ('.sp' if ctx else '')
-            by_last[ctx[-1] if ctx else ''].append((-len(ctx), ctx, k, saying(out)))
+                out, ghost = f'{w}.{int(cap)}' + ('.sp' if ctx else ''), f'{w}.{int(cap)}.g'
+            by_last[ctx[-1] if ctx else ''].append((-len(ctx), ctx, k, saying(out, ghost)))
     chunks, chunk = [], []
     for w in [*(w for w in by_last if w), '']:
         rows = sorted(by_last[w])
@@ -309,11 +339,11 @@ def build(model, base):
                 chunk = []
             chunk = chunk + part
     chunks.append(chunk)
-    lookups[7] = lookup(6, [context_table(c, forms, phases, order) for c in chunks])
+    lookups[8] = lookup(6, [context_table(c, forms, phases, ghosts, order) for c in chunks], skip_spaces=True)
 
-    # 8. Every glyph "depends" on the one before it. This swaps nothing, but it marks the whole line as one piece, so an app
+    # 9. Every glyph "depends" on the one before it. This swaps nothing, but it marks the whole line as one piece, so an app
     #    that saves time by reshaping only what changed has to start again from the first word.
-    lookups[8] = lookup(6, [chain(order, [names], names, [])])
+    lookups[9] = lookup(6, [chain(order, [names], names, [])])
 
     gsub = newTable('GSUB')
     gsub.table = t = ot.GSUB()
@@ -321,14 +351,17 @@ def build(model, base):
     t.LookupList = ot.LookupList()
     t.LookupList.Lookup = lookups + helpers
     t.LookupList.LookupCount = len(t.LookupList.Lookup)
-    # ccmp ("glyph composition") because apps don't let you switch it off.
-    feature = ot.FeatureRecord()
-    feature.FeatureTag, feature.Feature = 'ccmp', ot.Feature()
-    feature.Feature.FeatureParams = None
-    feature.Feature.LookupListIndex = list(range(len(lookups)))
-    feature.Feature.LookupCount = len(lookups)
+    # ccmp ("glyph composition") because apps don't let you switch it off. The ghost is under calt ("contextual
+    # alternates"), which is on by default but can be switched off. calt lists the model again in case an app runs its
+    # features one at a time.
     t.FeatureList = ot.FeatureList()
-    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = [feature], 1
+    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = [], 2
+    for tag, used in (('calt', [7, 8, 9]), ('ccmp', [0, 1, 2, 3, 4, 5, 6, 8, 9])):
+        feature = ot.FeatureRecord()
+        feature.FeatureTag, feature.Feature = tag, ot.Feature()
+        feature.Feature.FeatureParams = None
+        feature.Feature.LookupListIndex, feature.Feature.LookupCount = used, len(used)
+        t.FeatureList.FeatureRecord.append(feature)
     t.ScriptList = ot.ScriptList()
     t.ScriptList.ScriptRecord = []
     for tag in ('DFLT', 'latn'):
@@ -336,11 +369,18 @@ def build(model, base):
         s.ScriptTag, s.Script = tag, ot.Script()
         s.Script.DefaultLangSys = lang = ot.DefaultLangSys()
         lang.ReqFeatureIndex, lang.LookupOrder = 0xFFFF, None
-        lang.FeatureIndex, lang.FeatureCount = [0], 1
+        lang.FeatureIndex, lang.FeatureCount = [0, 1], 2
         s.Script.LangSysRecord, s.Script.LangSysCount = [], 0
         t.ScriptList.ScriptRecord.append(s)
     t.ScriptList.ScriptCount = 2
     font['GSUB'] = gsub
+    # The only entry here files the space as a ligature, so that the rules above can be told to look past it.
+    font['GDEF'] = gdef = newTable('GDEF')
+    gdef.table = ot.GDEF()
+    gdef.table.Version = 0x00010000
+    gdef.table.GlyphClassDef = ot.ClassDef()
+    gdef.table.GlyphClassDef.classDefs = {space: 2}
+    gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
     font['post'].formatType = 3.0  # no glyph names in the file
     for n in font['name'].names:
         old = {1: NAME, 3: f'{NAME} 1.0', 4: NAME, 6: NAME.replace(' ', '') + '-Regular', 16: NAME}.get(n.nameID)
@@ -349,18 +389,18 @@ def build(model, base):
     return font, sum(len(v) for v in by_last.values()), len(names)
 
 
-def context_table(rows, forms, phases, order):
+def context_table(rows, forms, phases, ghosts, order):
     """A block of rules. Words are numbered so that all four pictures of a word count as the same word."""
     st = ot.ChainContextSubst()
     st.Format = 2
-    st.Coverage = coverage(phases, order)
+    st.Coverage = coverage(phases + ghosts, order)
     number = {}
     for _, ctx, _, _ in rows:
         for w in ctx:
             number.setdefault(w, len(number) + 1)
     st.BacktrackClassDef, st.InputClassDef, st.LookAheadClassDef = ot.ClassDef(), ot.ClassDef(), ot.ClassDef()
     st.BacktrackClassDef.classDefs = {g: n for w, n in number.items() for g in forms[w]}
-    st.InputClassDef.classDefs = {p: k + 1 for k, p in enumerate(phases)}
+    st.InputClassDef.classDefs = {g: k + 1 for row in (phases, ghosts) for k, g in enumerate(row)}
     st.LookAheadClassDef.classDefs = {}
     st.ChainSubClassSet = [None]
     for k in range(K):
@@ -384,12 +424,12 @@ def context_table(rows, forms, phases, order):
 # ---- The check ------------------------------------------------------------------------------------------------------
 
 
-def shaped(hb_font, hb, text, spelled):
+def shaped(hb_font, hb, text, spelled, ghost=False):
     """Runs the text through HarfBuzz (what Chrome uses) and spells out the glyphs that come back."""
     buf = hb.Buffer()
     buf.add_str(text)
     buf.guess_segment_properties()
-    hb.shape(hb_font, buf)
+    hb.shape(hb_font, buf, {'calt': ghost})
     return ''.join(spelled[i.codepoint] for i in buf.glyph_infos)
 
 
@@ -415,8 +455,10 @@ def main():
     for w in model.vocab:
         for cap in (0, 1):
             text = w.capitalize() if cap else w
-            for tail, s in (('', text), ('.sp', ' ' + text)):
+            for tail, s in (('', text), ('.sp', ' ' + text), ('.g', f'<{text}>')):
                 spelled[font.getGlyphID(f'{w}.{cap}{tail}')] = s
+    for p, name in PUNCT.items():
+        spelled[font.getGlyphID(name + '.g')] = f'<{p}>'
     hb_font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
     prompts = ['', 'Once upon a time', 'once upon a', 'The dog', 'the cat', 'Lily', 'He was very', 'I want to',
                'Tom said', 'She', 'The dragon', 'One day', 'My mom', 'The robot', 'They', 'a zxqv', "I don't",
@@ -427,10 +469,21 @@ def main():
     for p in prompts:
         typed = p + ' ' + '.' * 24
         want, got = model.write(p, 24), shaped(hb_font, hb, typed, spelled)
+        want = want if p else ' ' + want  # nothing to swallow the space
         if got != want:
             wrong += 1
             print('MISMATCH', repr(p), '\n  want', want, '\n  got ', got)
         tests.append([typed, want])
+        # The ghost after the last dot is what one more dot would say. So is the one after a prompt that ends in a word
+        # the font knows; after any other word there is none.
+        after = model.write(p, 25)[len(model.write(p, 24)) :].strip()
+        assert shaped(hb_font, hb, typed, spelled, True) == f'{want}<{after}>', p
+        if p:
+            after = model.write(p, 1)[len(p) :].strip()
+            sure = tokenize(p)[-1].lower() in model.known
+            for tail in ('', ' '):
+                got = shaped(hb_font, hb, p + tail, spelled, True)
+                assert got == (p + f'<{after}>' + tail if sure else p + tail), (p, got)
     # Text without a dot to fill in must be left alone.
     for t in [
         'It is .5 or .com, ok. Yes.',

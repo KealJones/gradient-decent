@@ -246,19 +246,25 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 
 ## The font one
 
-[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. Type a few words, then a space and
-a dot, and the dot is drawn as the next word. More dots, more words. No WebAssembly, no script. It isn't a neural
+[`font/`](font/) is LLM Sans: a language model stored in a font as ligature rules. As you type, it draws the word it expects next,
+thin and slanted. Type a space and a dot, and the dot is drawn as that word. More dots, more words. No WebAssembly, no script. It isn't a neural
 network. It looks at the last one to four words and says what tended to come next.
 
 - **The dots get numbered** 0, 1, 2, 3, 0, 1… if they follow a space or another numbered dot. Dots right after a word are
   left alone, so full stops and ellipses still work.
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
-  4,000 known words. A second glyph per word includes the space before it, so rules never have to skip spaces.
+  4,000 known words. The space is filed
+  as a "ligature" so the rules can be told to look past it.
 - **Each rule is a contextual substitution**: after these words, this dot becomes that word. A shaper applies a lookup
   from left to right and lets each step see earlier swaps, so one pass writes the whole line and the font reads
   its own writing.
 - **The dice were rolled ahead of time.** Always taking the likeliest word goes in circles. There are four fixed rolls,
   and the number on the dot says which one it uses.
+- **The ghost is a dot nobody typed.** If a line ends in a known word, one more glyph is added after it and goes through
+  the same rules, but comes out thin, slanted and zero units wide. It is a contextual alternate (`calt`), so it can be
+  switched off with `font-variant-ligatures: no-contextual`.
+- **No glyph may start with a space.** Safari makes any glyph whose text starts with a space exactly one space wide. An
+  early version joined each word to the space before it, and in Safari the words piled up on top of each other.
 - **A last rule does nothing on purpose.** It ties every glyph to the one before it. While you type, Chrome reshapes only
   the end of the line, and without this rule the new dots can't see the words. `tools/check_font.cjs` tests it.
 
