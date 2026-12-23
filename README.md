@@ -249,7 +249,7 @@ JavaScript. It also runs in Safari on iOS. `tools/train_lorem.py` trains it and 
 [`font/`](font/) is LLM Sans: a language model stored in a font as contextual rules. As you type, it draws the words it
 expects next, thin and slanted, and finishes the one you are in the middle of. How many it shows is a variable font axis,
 `WRDS`, from 0 to 12. No WebAssembly, no script. It isn't a neural network. It looks at the last one to four words and says
-what tended to come next.
+what tended to come next. The name still holds up: *sans* means "without", so it's an LLM, sans the LLM.
 
 - **Words become single glyphs.** The first and last letters are marked, then a ligature joins the letters of any of
   4,000 known words. The space is filed as a "ligature" so later rules can be told to look past it.
