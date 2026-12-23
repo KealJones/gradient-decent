@@ -21,46 +21,62 @@
         background: #f4f1ea;
       }
 
-      /* ---- The specimen sheet. Every line is an ordinary text box, set in the font. ---- */
-      #sheet {
+      /* ---- The specimen sheet: a text box, set in the font. ---- */
+      .pad {
+        position: relative;
+        overflow: hidden;
         background: #f4f1ea;
         color: #14130f;
         border-radius: 8px;
-        padding: 18px 20px 10px;
       }
-      #sheet input {
+      .pad:focus-within {
+        box-shadow: 0 0 0 2px var(--hot);
+      }
+      /* The text box, an invisible copy of it for finding where the text ends, and the guess. All three are set alike. */
+      .pad textarea,
+      .pad .copy,
+      .pad .guess {
         display: block;
         width: 100%;
+        margin: 0;
         border: 0;
-        border-bottom: 1px solid #cfc9bb;
-        border-radius: 0;
+        padding: 16px 20px;
         background: none;
         color: inherit;
-        padding: 6px 0;
-        font-family: 'LLM Sans';
-        font-variation-settings: inherit;
-        line-height: 1.25;
+        font: clamp(26px, 4.2vw, 40px) / 1.3 'LLM Sans';
+        font-variation-settings: 'WRDS' 0;
         letter-spacing: normal;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
       }
-      #sheet input:focus-visible {
+      .pad textarea {
+        min-height: calc(5.2em + 32px); /* four lines, so the demo doesn't make the page jump */
+        resize: none;
+        overflow: hidden;
         outline: 0;
-        border-color: var(--hot);
-        box-shadow: 0 1px 0 var(--hot);
       }
-      #sheet #main {
-        font-size: clamp(26px, 5vw, 46px);
+      .pad .copy,
+      .pad .guess {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
       }
-      #sheet .l {
-        font-size: 28px;
+      .pad .copy {
+        visibility: hidden;
       }
-      #sheet .m {
-        font-size: 22px;
+      .pad .guess {
+        width: max-content;
+        padding: 0;
+        white-space: pre;
+        font-variation-settings: inherit;
       }
-      #sheet .s {
-        font-size: 16px;
-      }
-      #sheet.off input {
+      #sheet.off textarea,
+      #sheet.off .copy {
         font-family: Helvetica, Arial, sans-serif;
+      }
+      #sheet.off .guess {
+        display: none;
       }
       .row {
         display: flex;
@@ -200,59 +216,18 @@
               <output id="count">3</output></label
             >
           </div>
-          <div id="sheet">
-            <input
-              id="main"
-              type="text"
-              value="Hello, how are y"
+          <div id="sheet" class="pad">
+            <textarea
+              id="box"
+              placeholder="Type something"
               aria-label="Type here"
               autocomplete="off"
               spellcheck="false"
-            />
-            <input
-              class="l"
-              type="text"
-              value="Once upon a"
-              aria-label="Type here"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <input
-              class="m"
-              type="text"
-              value="Do you want to "
-              aria-label="Type here"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <input
-              class="m"
-              type="text"
-              value="Nice to m"
-              aria-label="Type here"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <input
-              class="s"
-              type="text"
-              value="Let me know if you "
-              aria-label="Type here"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <input
-              class="s"
-              type="text"
-              value="Thank you so "
-              aria-label="Type here"
-              autocomplete="off"
-              spellcheck="false"
-            />
+            ></textarea>
           </div>
           <p class="note">
-            Every line is a plain text box holding only what you typed. The dial is a variable font axis called WRDS,
-            the same kind of thing as a weight slider. To use it in your own apps,
+            It's a plain text box holding only what you typed. The dial is a variable font axis called WRDS, the same
+            kind of thing as a weight slider. To use it in your own apps,
             <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (10.4 MB) and install it like any font.
           </p>
           <div class="row" style="margin: 16px 0 0">
@@ -394,6 +369,12 @@ sub how are question' by you.ghost;
             <h3>JavaScript</h3>
             <ul>
               <li>Passing the dial's number to <code>font-variation-settings</code></li>
+              <li>Typing the demo, until you click</li>
+              <li>
+                Keeping the guess at the end of the text. The font would guess at the end of every wrapped line, so the
+                box has the dial at 0, and the last few words are drawn again on top with it turned up, cropped to just
+                the guess
+              </li>
               <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
             </ul>
@@ -414,8 +395,9 @@ sub how are question' by you.ghost;
             guess was the right next word 15.3% of the time.
           </li>
           <li>
-            <strong>It only sees one line.</strong> Every line is shaped by itself, so when text wraps it forgets the
-            line before, and it guesses at the end of every line.
+            <strong>It only sees one line.</strong> Every line is shaped by itself, so in a document that wraps it
+            forgets the line before and guesses at the end of every line. The box above has a little script to hide
+            that.
           </li>
           <li><strong>It isn't there.</strong> Search, copy and screen readers only ever see what you typed.</li>
           <li>
@@ -443,8 +425,94 @@ sub how are question' by you.ghost;
       };
       $('ahead').oninput = setAhead;
 
-      // Same text boxes, same text: the switch only changes which font draws them.
-      const setFace = () => $('sheet').classList.toggle('off', $('face').querySelector(':checked').value !== 'llm');
+      // A text box that wraps. The font guesses at the end of every line it is given, and a wrapped box is many lines. So
+      // the box itself has the dial at 0, and the end of the text is drawn once more as a single line with the dial turned
+      // up, placed so both end at the same spot, and cropped so only the guess shows. The script never knows what it says.
+      const pad = $('sheet');
+      const box = $('box');
+      const [copy, guess] = ['copy', 'guess'].map((name) => {
+        const div = document.createElement('div');
+        div.className = name;
+        div.ariaHidden = 'true';
+        return pad.appendChild(div);
+      });
+      const place = () => {
+        const text = box.value;
+        // The copy wraps exactly like the box, so an empty mark at its end is where the text ends.
+        const mark = document.createElement('span');
+        mark.textContent = '\u200b';
+        copy.replaceChildren(text, mark);
+        const style = getComputedStyle(box);
+        const line = parseFloat(style.lineHeight);
+        box.style.height = `${copy.offsetHeight + line}px`; // always a spare line at the bottom
+
+        // The last few words are all the model looks at. Start at a word so it never sees half of one.
+        guess.textContent = text.match(/(?:\S+[^\S\n]+){0,8}\S*$/)[0];
+        const width = guess.getBoundingClientRect().width;
+        const edge = pad.getBoundingClientRect();
+        const end = mark.getBoundingClientRect();
+        let x = end.left - edge.left;
+        let y = end.top + end.height / 2 - edge.top - line / 2;
+        // Near the right edge the next word would wrap, so the guess does too. The rest of a half-typed word stays put.
+        const margin = parseFloat(style.paddingLeft);
+        const room = pad.clientWidth - margin - x;
+        if (room < 4 * parseFloat(style.fontSize) && !/[a-z]$/i.test(text)) {
+          x = margin;
+          y += line;
+        }
+        guess.style.transform = `translate(${x - width}px, ${y}px)`;
+        guess.style.clipPath = `inset(-1em -200em -1em ${width}px)`;
+      };
+      box.addEventListener('input', place);
+      addEventListener('resize', place);
+
+      // The demo: types the start of a sentence, waits so you can read the guess, rubs it out and types another. The first
+      // click clears it for good.
+      const starts = [
+        'Hello, how are y',
+        'Nice to m',
+        'Can you help me with my ',
+        "Hey, are you coming tonight? I can't wait to s",
+        "Don't forget to ",
+        'It was so good to ',
+        'Let me know if you ',
+        'Do you want to ',
+        'Thank you so ',
+      ];
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      let demo = true;
+      const show = (text) => {
+        box.value = text;
+        place();
+      };
+      const runDemo = async () => {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show(starts[0]);
+        for (let i = 0; ; i = (i + 1) % starts.length) {
+          for (let n = 1; n <= starts[i].length; n++) {
+            if (!demo) return;
+            show(starts[i].slice(0, n));
+            await wait(55 + Math.random() * 70);
+          }
+          await wait(2200);
+          for (let n = starts[i].length; n >= 0; n--) {
+            if (!demo) return;
+            show(starts[i].slice(0, n));
+            await wait(18);
+          }
+          await wait(250);
+        }
+      };
+      box.addEventListener('focus', () => {
+        if (demo) show('');
+        demo = false;
+      });
+      document.fonts.load("20px 'LLM Sans'").then(runDemo);
+
+      // Same text box, same text: the switch only changes which font draws them.
+      const setFace = () => {
+        $('sheet').classList.toggle('off', $('face').querySelector(':checked').value !== 'llm');
+        place();
+      };
       $('face').onchange = setFace;
 
       // Browsers may remember both across a reload.
