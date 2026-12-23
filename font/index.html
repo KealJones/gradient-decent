@@ -70,7 +70,7 @@
         background: #ffd23f;
         color: #14130f;
       }
-      /* Taking the font off: same text boxes, same text, any other font. */
+      /* The switch set to Helvetica: same text boxes, same text, and you see the dots. */
       #sheet.off input {
         font-family: Helvetica, Arial, sans-serif;
       }
@@ -81,12 +81,39 @@
         align-items: center;
         margin: 0 0 14px;
       }
-      .row label {
+      /* The font switch: two radio buttons drawn as one control, each name set in its own font. */
+      #face {
         display: flex;
-        gap: 8px;
-        align-items: center;
+        margin: 0;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+      }
+      #face legend,
+      #face input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #face span {
+        display: block;
+        padding: 9px 18px;
+        border-radius: 6px;
         color: var(--dim);
-        font-size: 13px;
+        font: 17px 'LLM Sans';
+        cursor: pointer;
+      }
+      #face label + label span {
+        font-family: Helvetica, Arial, sans-serif;
+      }
+      #face :checked + span {
+        background: #f4f1ea;
+        color: #14130f;
+      }
+      #face :focus-visible + span {
+        outline: 2px solid var(--hot);
+        outline-offset: 2px;
       }
 
       /* ---- The picture of one pass over "The dog..." ---- */
@@ -153,10 +180,14 @@
           <h2 class="big">Type in it</h2>
           <p class="section-lede">
             Click a line and type. Black is you. Red is the font finishing your sentence. Type a space and a dot to keep
-            its next word.
+            its next word. Switch to Helvetica to see what's really there.
           </p>
           <div class="row">
-            <button id="off" type="button" aria-pressed="false">Take the font off</button>
+            <fieldset id="face">
+              <legend>Font</legend>
+              <label><input type="radio" name="face" value="llm" checked /><span>LLM Sans</span></label>
+              <label><input type="radio" name="face" value="helvetica" /><span>Helvetica</span></label>
+            </fieldset>
           </div>
           <div id="sheet">
             <input
@@ -314,7 +345,7 @@ sub the dog dot0' by was;
             <ul>
               <li>Adding enough dots to fill the line, without knowing what they will say</li>
               <li>Colouring everything after your words red</li>
-              <li>The button that takes the font off</li>
+              <li>The switch between LLM Sans and Helvetica</li>
               <li>The check</li>
             </ul>
           </div>
@@ -419,11 +450,10 @@ sub the dog dot0' by was;
         line.onkeydown = stayInMine;
       }
 
-      $('off').onclick = () => {
-        const off = $('sheet').classList.toggle('off');
-        $('off').textContent = off ? 'Put it back on' : 'Take the font off';
-        $('off').setAttribute('aria-pressed', off);
-      };
+      // Same text boxes, same text: the switch only changes which font draws them.
+      const setFace = () => $('sheet').classList.toggle('off', $('face').querySelector(':checked').value !== 'llm');
+      $('face').onchange = setFace;
+      setFace(); // browsers may remember the switch across a reload
 
       // On arrival, the first line fills in one dot at a time. A click in any line finishes it.
       let intro = 0;
