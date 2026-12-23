@@ -8,7 +8,7 @@
       name="description"
       content="A type specimen for LLM Sans: thin to black, condensed to wide, sans to serif, with a language model inside that guesses your next words."
     />
-    <link rel="stylesheet" href="../llm-sans.css?v=8" />
+    <link rel="stylesheet" href="../llm-sans.css?v=9" />
     <style>
       /* ---- Every section is a poster: two colours, edge to edge. ---- */
       * {
@@ -100,6 +100,7 @@
         padding-right: 150px; /* room for the button */
       }
       #name h1 {
+        pointer-events: none; /* the letters' boxes are taller than they look, and cover the links */
         align-self: center;
         font-size: min(37vw, 46svh);
         line-height: 0.86;
@@ -286,7 +287,11 @@
       <h1 aria-label="LLM Sans"></h1>
       <footer>
         <p class="llm cap">A sans that can turn into a serif, and guess what you'll say next. Move over the letters.</p>
-        <p class="llm cap">Hairline to black, condensed to wide, upright to slanted. One file.</p>
+        <p class="llm cap">
+          The letters are <a href="https://github.com/TypeNetwork/Roboto-Flex">Roboto Flex</a> and
+          <a href="https://github.com/googlefonts/RobotoSerif">Roboto Serif</a>. The slider between them and the
+          language model are what's new.
+        </p>
       </footer>
     </section>
 
@@ -356,7 +361,7 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
           <p class="llm">
             The sans is Roboto Flex and the serif is Roboto Serif. They were drawn as separate fonts, so a script traced
             every letter in both, worked out which point on one goes with which point on the other, and joined them with
-            a slider. Only Q and g cheat: they swap halfway.
+            a slider. Only Q, $ and g cheat: they swap halfway.
           </p>
         </div>
         <div>
@@ -372,7 +377,7 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
     </section>
 
     <script type="module">
-      import { ghostText } from '../ghost.js?v=8';
+      import { ghostText } from '../ghost.js?v=9';
 
       const $ = (s) => document.querySelector(s);
       const make = (tag, className = '', text = '') => {

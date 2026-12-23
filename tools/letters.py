@@ -20,7 +20,7 @@ from shapely.geometry.polygon import orient
 
 CURVE, LINE = 6, 4  # points per curve and per straight line
 OPTICAL = 48  # both fonts are drawn a bit differently for every size; this is the size to copy
-REDRAWN = 'Q'  # the serif one is built too differently to turn into nicely, so it swaps halfway
+REDRAWN = 'Q$'  # the serif one is built too differently to turn into nicely, so it swaps halfway
 STEP = 45  # longest gap between points on a straight edge
 CORNER = 130  # how much of the straight edge next to a corner counts as the corner
 SLANT = math.tan(math.radians(12))
@@ -435,6 +435,8 @@ class Letters:
         base = plain[0][0]
         pairs = partners(base, fancy[0][0])
         if not pairs or chr(code) in REDRAWN:
+            # Nothing to pair up, so leave overlapping strokes overlapping, like the originals. Merging them can leave nicks.
+            plain, fancy = ([face.trace(code, w, d) for w, d in WEIGHTS_AND_WIDTHS] for face in (sans, serif))
             return finish(plain, plain), finish(fancy, fancy)
         # Repeat a sans point as often as it has partners.
         rows = []
@@ -457,7 +459,10 @@ def finish(plain, fancy):
         for (w, d), (rings, wide) in zip(WEIGHTS_AND_WIDTHS, drawings):
             at = {k: v for k, v in (('wght', w), ('wdth', d), ('SERF', serif)) if v}
             masters.append((at, [r.copy() for r in rings], wide))
-    return Letter([*masters, ({'slnt': -1}, [lean(r) for r in plain[0][0]], plain[0][1])]).tidy()
+    # Slanted at every one of them. A point's height changes with weight and serif, and how far it leans goes by its height.
+    return Letter(
+        masters + [({**at, 'slnt': -1}, [lean(r) for r in rings], wide) for at, rings, wide in masters]
+    ).tidy()
 
 
 def lean(ring):
@@ -502,7 +507,7 @@ def best_mesh(letter):
             ]
             triangles = mesh(rings)
             spill = 0
-            for _, drawn, _ in letter.masters:
+            for _, drawn, _ in letter.masters[: 2 * len(WEIGHTS_AND_WIDTHS)]:
                 p = np.array([[spot(drawn, q) for q in t] for t in triangles])
                 u, v = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
                 whole = abs(sum(map(area, drawn)))
@@ -512,11 +517,12 @@ def best_mesh(letter):
     return best[1]
 
 
-def with_own_sliders(masters):
+def with_own_sliders(masters, exact=True):
     """Gives a see-through letter its own weight, width, slant and serif, which add to the main sliders and stop where they
-    stop. Both sliders at opposite ends land partway."""
-    here, out = masters[0], list(masters)
-    plain = {tuple(at.items()): (rings, wide) for at, rings, wide in masters}
+    stop. Weight and width at opposite ends land partway. If it doesn't have to be exact, most mixes with slant are left out."""
+    here = masters[0]
+    out = [m for m in masters if 'slnt' not in m[0]]
+    plain = {tuple(at.items()): (rings, wide) for at, rings, wide in out}
 
     def partway(end, t):
         return [a + (b - a) * t for a, b in zip(here[1], end[0])], here[2] + (end[1] - here[2]) * t
@@ -528,7 +534,15 @@ def with_own_sliders(masters):
         out += [({ghost: -1}, *low), ({ghost: 1}, *high), ({own: 1, ghost: 1}, *high), ({own: 1, ghost: -1}, *both)]
         if own != 'SERF':
             out += [({own: -1, ghost: -1}, *low), ({own: -1, ghost: 1}, *both)]
-    return out + [({'GSLN': way}, [r - way * (lean(r) - r) for r in here[1]], here[2]) for way in (-1, 1)]
+    slanted = []
+    for at, rings, wide in out:
+        if exact or not at or (len(at) == 1 and not {'wdth', 'GWDT'} & set(at)):
+            leaning = [lean(r) for r in rings]
+            slanted += [
+                ({**at, **way}, leaning, wide) for way in ({'slnt': -1}, {'GSLN': -1}, {'slnt': -1, 'GSLN': -1})
+            ]
+            slanted.append(({**at, 'slnt': -1, 'GSLN': 1}, rings, wide))
+    return out + slanted
 
 
 def solid_ghost(letter):
@@ -601,6 +615,6 @@ def see_through(letter):
             out.append(ends[:, 0] * (1 - t) + ends[:, 1] * t)
         return out
 
-    masters = with_own_sliders([(at, place(rings), wide) for at, rings, wide in letter.masters])
+    masters = with_own_sliders([(at, place(rings), wide) for at, rings, wide in letter.masters], exact=False)
     _, rings, wide = letter.masters[0]
     return Letter([*masters, *(({'GINK': way}, place(rings, ink), wide) for way, ink in ((-1, 3), (1, 4)))]).tidy()

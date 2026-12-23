@@ -22,6 +22,7 @@ import numpy as np
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.fontBuilder import FontBuilder
 from fontTools.otlLib import builder as otl
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.subset import Subsetter
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables as ot
@@ -35,7 +36,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.varLib.iup import iup_delta_optimize
 from fontTools.varLib.models import VariationModel, normalizeLocation
 from fontTools.varLib.varStore import OnlineVarStoreBuilder
-from letters import INK, OPTICAL, Letters, see_through, solid_ghost
+from letters import INK, OPTICAL, SLANT, Letters, see_through, solid_ghost
 
 NAME = 'LLM Sans'
 RULES = 300_000  # about how many rules it may spend
@@ -358,6 +359,7 @@ class Drawings:
             g.program.fromBytecode(b'')
             g.coordinates = GlyphCoordinates([tuple(map(int, p)) for p in drawn[0]])
             g.flags = bytearray(int(not c) for c in curved)
+            g.flags[0] |= 0x40  # says strokes may overlap, or a Mac can leave gaps where they do
         self.glyf.glyphs[name] = g
         g.recalcBounds(self.glyf)
         widths = [round(m[2]) for m in letter.masters]
@@ -630,7 +632,7 @@ def build(model, fonts):
 
     # The model is done. Turn the words back into letters.
     unpack = rules.expand(spelled)
-    swaps = [rules.swap(swap_typed), rules.swap(swap_ghost)]
+    swaps = [rules.swap(swap_typed), rules.swap(swap_ghost), rules.swap({g: g + '.solid' for g in faint if g != gap})]
 
     lists = {0: [unpack, tie], 1: [*run, after_space, after_whole, answer, capital, unpack, tie]}
     for n in range(2, MAX_WORDS + 1):
@@ -638,7 +640,11 @@ def build(model, fonts):
     add_features(font, rules.lookups, lists, swaps)
     varying, anchor = draw.finish(font)
     # Spaces and guesses are filed as ligatures so that the model can be told to look past them. Ghosts are marks.
-    classes = {space: 2, **{w + '.guess': 2 for w in guessed}, **{g: 3 for g in ghosts + faint}}
+    classes = {
+        space: 2,
+        **{w + '.guess': 2 for w in guessed},
+        **{g: 3 for g in [*ghosts, *faint, *(g + '.solid' for g in faint)]},
+    }
     font['GDEF'] = gdef = newTable('GDEF')
     gdef.table = ot.GDEF()
     gdef.table.Version = 0x00010003
@@ -646,7 +652,7 @@ def build(model, fonts):
     gdef.table.GlyphClassDef.classDefs = classes
     gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
     gdef.table.MarkGlyphSetsDef, gdef.table.VarStore = None, varying
-    add_positions(font, {g: anchor(g) for g in faint}, order)
+    add_positions(font, {g + s: anchor(g) for g in faint for s in ('', '.solid')}, order)
     add_transparency(font, [g for g in faint if g != 'gap.faint'])
 
     for table in font['cmap'].tables:
@@ -659,9 +665,17 @@ def build(model, fonts):
     font['cmap'].tables = [t for t in font['cmap'].tables if t.format != 12] + [wide]
     font['post'].formatType = 3.0  # no glyph names in the file
     for n in font['name'].names:
-        old = {1: NAME, 3: f'{NAME} 4.0', 4: NAME, 6: NAME.replace(' ', '') + '-Regular', 16: NAME}.get(n.nameID)
+        old = {1: NAME, 3: f'{NAME} 4.1', 4: NAME, 6: NAME.replace(' ', '') + '-Regular', 16: NAME}.get(n.nameID)
         if old:
             n.string = old
+    owners = 'The Roboto Flex Project Authors (https://github.com/TypeNetwork/Roboto-Flex), Copyright 2020 The Roboto Serif Project'
+    font['name'].setName(
+        f'Copyright 2017 {owners} Authors (https://github.com/googlefonts/RobotoSerif)', 0, 3, 1, 0x409
+    )
+    about = (
+        'Roboto Flex, with a slider that turns it into Roboto Serif, and a language model that guesses the next words.'
+    )
+    font['name'].setName(about, 10, 3, 1, 0x409)
     font['OS/2'].usWeightClass, font['OS/2'].usWidthClass = 400, 5
     fb = FontBuilder(font=font)
     base = {a[0]: a[2] for a in AXES}
@@ -685,13 +699,13 @@ def build(model, fonts):
 
 def add_features(font, lookups, lists, swaps):
     """Everything is one feature, calt ("contextual alternates"): on by default, and with it off this is a plain font. The
-    WRDS slider picks which list of rules the feature uses, and the serif sliders add the swaps."""
+    WRDS slider picks which list of rules the feature uses, and the serif and ink sliders add the swaps."""
     t = ot.GSUB()
     t.Version = 0x00010001
     t.LookupList = ot.LookupList()
     t.LookupList.Lookup, t.LookupList.LookupCount = lookups, len(lookups)
-    typed, ghost = swaps
-    serif, ghost_serif = TAGS.index('SERF'), TAGS.index('GSRF')
+    typed, ghost, solid = swaps
+    serif, ghost_serif, ink = (TAGS.index(t) for t in ('SERF', 'GSRF', 'GINK'))
     # The ghost's serif slider adds to the main one, so there are four ways the two can stand.
     ways = [
         ([(serif, 0, 0.4999), (ghost_serif, 0.5, 1)], [ghost]),
@@ -699,6 +713,8 @@ def add_features(font, lookups, lists, swaps):
         ([(serif, 0.5, 1)], [typed, ghost]),
         ([], []),
     ]
+    # With the ink all the way up there's nothing to see through, so use the whole letters, not the ones made of lines.
+    ways = [([*more, (ink, 0.98, 1)], [*extra, solid]) for more, extra in ways] + ways
     feature = ot.FeatureRecord()
     feature.FeatureTag, feature.Feature = 'calt', ot.Feature()
     feature.Feature.FeatureParams = None
@@ -809,6 +825,20 @@ def letters_only(path, swaps):
 # ---- The check ------------------------------------------------------------------------------------------------------
 
 
+def check_slant(path, glyphs, slanted, upright):
+    """A slanted letter has to be exactly the upright one, leaning, at any weight, width and serif."""
+    font = TTFont(path)
+    for at in ({}, {'wght': 1000}, {'wght': 900, 'SERF': 100}, {'wght': 150, 'wdth': 40, 'SERF': 43}):
+        shapes = []
+        for more in (upright, slanted):
+            pens = [DecomposingRecordingPen(glyphs_at := font.getGlyphSet(location={**at, **more})) for _ in glyphs]
+            for pen, g in zip(pens, glyphs):
+                glyphs_at[font.getGlyphName(g)].draw(pen)
+            shapes.append(np.array([p for pen in pens for _, points in pen.value for p in points if p]))
+        want = shapes[0] + np.outer(shapes[0][:, 1], (SLANT, 0))
+        assert np.abs(want - shapes[1]).max() < 12, (slanted, at, np.abs(want - shapes[1]).max())
+
+
 def main():
     counts, fonts, test, out = sys.argv[1:5]
     import uharfbuzz as hb
@@ -858,7 +888,8 @@ def main():
 
         def look(g):
             kind = '.faint' if '.faint' in g else ''
-            return g + '.serif' if fancy[kind] and g + '.serif' in draw.widths else g
+            g = g + '.serif' if fancy[kind] and g + '.serif' in draw.widths else g
+            return g + '.solid' if kind and at.get('GINK') == 100 and g != 'gap.faint' else g
 
         ghost = model.ghost(text, at['WRDS'])
         typed = [look(cmap[ord(c)]) for c in text]
@@ -894,7 +925,12 @@ def main():
         {'WRDS': 3, 'wght': 100, 'wdth': 151, 'slnt': -12, 'SERF': 30, 'GSRF': 70, 'GWGT': 500},
         {'WRDS': 1, 'wght': 220, 'SERF': 90, 'GSRF': -100, 'GWDT': -60, 'GINK': 80, 'GSLN': 5},
         {'WRDS': 0, 'wght': 1000, 'SERF': 60},
+        {'WRDS': 2, 'GINK': 100, 'GSRF': 100, 'slnt': -12, 'GSLN': 12},
     ]
+    check_slant(path, [font.getGlyphID(cmap[ord(c)]) for c in 'RagQe&2'], {'slnt': -12}, {})
+    whole = [font.getGlyphID(cmap[ord(c)] + '.faint.solid') for c in 'RagQe']
+    check_slant(path, whole, {'GSLN': -12}, {})
+    check_slant(path, whole, {'slnt': -12, 'GSLN': -12}, {})
     for at in settings:
         for text in prompts:
             want, got = expected(text, at), drawn(text, at)

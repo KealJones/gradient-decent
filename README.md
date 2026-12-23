@@ -276,7 +276,7 @@ what tended to come next. The name still holds up: *sans* means "without", so it
 - **A last rule does nothing on purpose.** It ties every glyph to the one before it. While you type, Chrome reshapes only
   the end of the line, and without this rule the new letters can't see the words. `tools/check_font.cjs` tests it.
 
-Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at nine slider settings, the font drew the same letters in the
+Run through HarfBuzz (the shaper Chrome uses) on 423 bits of text at ten slider settings, the font drew the same letters in the
 same places as a plain Python copy of the model every time. `window.selfTest()` compares drawn pixels in the browser. It learned from 470
 million words of film and TV subtitles and chats, and its guess was the right next word 15.3% of the time on things people
 really typed to a chatbot, which it had never seen. It is all one feature,

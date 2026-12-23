@@ -10,7 +10,7 @@
     />
     <link rel="stylesheet" href="../lib/page.css?v=7" />
     <!-- The whole model arrives in the font this loads. Nothing else on the page knows any words. -->
-    <link rel="stylesheet" href="llm-sans.css?v=8" />
+    <link rel="stylesheet" href="llm-sans.css?v=9" />
     <style>
       .tag.font {
         background: #f4f1ea;
@@ -154,7 +154,9 @@
       <p class="lede">
         LLM Sans is a font with a small language model inside. As you type, it shows the words it expects next,
         see-through. It's an LLM, sans GPU, sans script, sans WebAssembly: the model is a list of contextual rules, the
-        feature that lets a script font change a letter to suit its neighbours.
+        feature that lets a script font change a letter to suit its neighbours. The letters aren't new: they're
+        <a href="https://github.com/TypeNetwork/Roboto-Flex">Roboto Flex</a> and
+        <a href="https://github.com/googlefonts/RobotoSerif">Roboto Serif</a>, joined by a slider.
       </p>
       <p class="answer">
         Yes, like someone who finishes your sentences without really listening. It learned from 470 million words of
@@ -197,7 +199,7 @@
           <p class="note">
             It's a plain text box holding only what you typed. Words ahead is a slider in the font itself, the same kind
             of thing as weight. There are ten, and <a href="specimen/">the specimen</a> shows them all off. To use it in
-            your own apps, <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (14.6 MB) and install it like any
+            your own apps, <a href="LLMSans.ttf" download>download LLMSans.ttf</a> (17.2 MB) and install it like any
             font.
           </p>
           <div class="row" style="margin: 16px 0 0">
@@ -368,7 +370,7 @@ sub how are question' by you.ghost;
         <ul class="says">
           <li>
             <strong>It's right.</strong> The font was run through HarfBuzz, the shaper Chrome uses, on 423 bits of text
-            at nine slider settings, and drew the same letters in the same places as a plain Python copy of the model
+            at ten slider settings, and drew the same letters in the same places as a plain Python copy of the model
             every time. The button above does a smaller check in your browser, by comparing pixels.
           </li>
           <li>
@@ -399,7 +401,7 @@ sub how are question' by you.ghost;
     </main>
 
     <script type="module">
-      import { ghostText } from './ghost.js?v=8';
+      import { ghostText } from './ghost.js?v=9';
 
       const $ = (id) => document.getElementById(id);
       const box = $('box');
@@ -474,7 +476,7 @@ sub how are question' by you.ghost;
       // plain model's answers (tools/make_font.py writes it), at one word ahead.
       window.selfTest = async () => {
         await document.fonts.load("20px 'LLM Sans'");
-        const { tests } = await (await fetch('test.json?v=8')).json();
+        const { tests } = await (await fetch('test.json?v=9')).json();
         const c = document.createElement('canvas');
         c.width = 900;
         c.height = 32;

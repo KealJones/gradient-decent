@@ -2,14 +2,14 @@
 @font-face {
   font-family: 'LLM Sans';
   src:
-    url('LLMSans.woff2?v=8') format('woff2'),
-    url('LLMSans.ttf?v=8') format('truetype');
+    url('LLMSans.woff2?v=9') format('woff2'),
+    url('LLMSans.ttf?v=9') format('truetype');
 }
 
 /* The same letters and sliders without the model. It's small and quick, for when lots of letters move by themselves. */
 @font-face {
   font-family: 'LLM Sans Letters';
-  src: url('LLMSansLetters.woff2?v=8') format('woff2');
+  src: url('LLMSansLetters.woff2?v=9') format('woff2');
 }
 
 /* Set any of these on an element or its parent. The G ones move only the guess, and add to the ones above. */

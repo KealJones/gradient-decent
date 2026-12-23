@@ -20,7 +20,7 @@ in `build/font/` to redo that step.
 | 3. Make the font | [`tools/make_font.py`](../tools/make_font.py), with letters from [`tools/letters.py`](../tools/letters.py) | `font/LLMSans.ttf`, `.woff2`, `test.json`, and `LLMSansLetters.woff2`: the letters without the model |
 | 4. Check browsers | [`tools/check_font.cjs`](../tools/check_font.cjs) | nothing; prints what's wrong |
 
-Step 3 also checks itself. It runs 423 bits of text through HarfBuzz at nine settings of the sliders and stops with an error if
+Step 3 also checks itself. It runs 423 bits of text through HarfBuzz at ten settings of the sliders and stops with an error if
 the font puts any letter somewhere a plain Python copy of the model wouldn't.
 
 ## The sliders
@@ -34,7 +34,7 @@ the font puts any letter somewhere a plain Python copy of the model wouldn't.
 | ink | | `GINK` 0 to 100, normally 50 |
 | words ahead | | `WRDS` 0 to 12, normally 1 |
 
-At 0 the guess matches what you type. On a web page, [`llm-sans.css`](llm-sans.css) turns them all into CSS variables
+At 0 the guess matches what you type. Its sliders stop where yours do: upright text can't have a guess that leans backwards. On a web page, [`llm-sans.css`](llm-sans.css) turns them all into CSS variables
 (`--wght`, `--GWGT`...), and [`ghost.js`](ghost.js) keeps the guess at the end of a text box that wraps.
 
 ## How the letters are made
@@ -46,11 +46,11 @@ every letter `letters.py`:
 2. pairs the points up, at the lowest total difference in place and direction. Serifs are made to grow out of one exact corner
 3. stores where every point is at each of those, so the font can slide between them
 
-`K` and `k` get their serif arm extended to the stem first, because Roboto Serif leaves a gap there. `Q` and `g` are built too
+`K` and `k` get their serif arm extended to the stem first, because Roboto Serif leaves a gap there. `Q`, `$` and `g` are built too
 differently to slide, so the font swaps them when the slider passes halfway. To add another one to that list: `REDRAWN`.
 
 The guess is drawn twice over. Browsers that know COLRv1 colour fonts (Chrome, Edge, Firefox) get the letter in the text's own
-colour at 45%. The rest get a letter cut into fine lines. `see_through()` divides the letter into triangles that stretch along
+colour at 45%. The rest get a letter cut into fine lines, or a whole one when the ink is at 100. `see_through()` divides the letter into triangles that stretch along
 with it, which keeps the lines even at every weight.
 
 Step 4 needs `npm i playwright` with Chrome and WebKit, and the site running:
