@@ -12,11 +12,13 @@
   src: url('LLMSansLetters.woff2?v=9') format('woff2');
 }
 
-/* Set any of these on an element or its parent. The G ones move only the guess, and add to the ones above. */
+/* Set any of these on an element or its parent. The G ones move only the guess, and add to the ones above.
+   In <llm-sans> use --guess-wght, --guess-wdth, --guess-slnt and --guess-SERF instead, which don't add to anything. */
 .llm,
 .say::before {
   font-family: 'LLM Sans';
   font-kerning: none;
+  font-synthesis: none;
   letter-spacing: normal;
   font-variation-settings:
     'wght' var(--wght, 400),
@@ -31,19 +33,23 @@
     'GSRF' var(--GSRF, 0);
 }
 
-/* ---- A text box with the guess at its end. ghost.js adds .copy and .guess. ---- */
-.pad {
+/* ---- A text box with the guess at its end. llm-sans.js adds .copy and .guess. ---- */
+llm-sans {
+  --WRDS: 3;
+  display: block;
   position: relative;
   overflow: hidden;
+  line-height: 1.3;
 }
 /* The text box, an invisible copy of it for finding where the text ends, and the guess. All three are set alike. */
-.pad textarea,
-.pad .copy,
-.pad .guess {
+llm-sans textarea,
+llm-sans .copy,
+llm-sans .guess {
+  box-sizing: border-box;
   display: block;
   width: 100%;
   margin: 0;
-  border: 0;
+  border: 0 solid transparent;
   padding: 16px 20px;
   background: none;
   color: inherit;
@@ -52,28 +58,36 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
-.pad textarea,
-.pad .copy {
+llm-sans textarea,
+llm-sans .copy {
   --WRDS: 0;
 }
-.pad textarea {
+llm-sans textarea {
   resize: none;
   overflow: hidden;
   outline: 0;
 }
-.pad .copy,
-.pad .guess {
+llm-sans .copy,
+llm-sans .guess {
   position: absolute;
   top: 0;
   left: 0;
   pointer-events: none;
 }
-.pad .copy {
+llm-sans .copy {
   visibility: hidden;
 }
-.pad .guess {
+llm-sans .guess {
   width: max-content;
   white-space: pre;
+  /* It matches what you type, except for what you set here: --guess-wght: 900 stays 900 whatever --wght is. */
+  font-variation-settings:
+    'wght' var(--guess-wght, var(--wght, 400)),
+    'wdth' var(--guess-wdth, var(--wdth, 100)),
+    'slnt' var(--guess-slnt, var(--slnt, 0)),
+    'SERF' var(--guess-SERF, var(--SERF, 0)),
+    'WRDS' var(--WRDS, 0),
+    'GINK' 100;
 }
 
 /* ---- One line with a guess after it: <p class="llm say" data-text="Once upon a">Once upon a</p> ----
@@ -95,7 +109,7 @@
 
 /* The font can draw its guess see-through by itself, but Safari shows that as fine lines. On a page there's a way that looks
    the same everywhere: draw the guess solid, by itself, and fade it with CSS. */
-.pad .guess,
+llm-sans .guess,
 .say::before {
   --shown-ink: 100;
   /* The guess has no width, and Safari cuts a faded element off at its box. So make room for it. */

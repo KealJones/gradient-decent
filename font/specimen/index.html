@@ -8,7 +8,7 @@
       name="description"
       content="A type specimen for LLM Sans: thin to black, condensed to wide, sans to serif, with a language model inside that guesses your next words."
     />
-    <link rel="stylesheet" href="../llm-sans.css?v=9" />
+    <link rel="stylesheet" href="../llm-sans.css?v=10" />
     <style>
       /* ---- Every section is a poster: two colours, edge to edge. ---- */
       * {
@@ -131,14 +131,14 @@
       }
 
       /* ---- Everything at once ---- */
-      #lab .pad {
+      #lab llm-sans {
         margin: 0 calc(-1 * clamp(20px, 3vw, 44px));
         font-size: calc(var(--size, 96) * 1px);
         line-height: 1.08;
         min-height: 46svh;
       }
-      #lab .pad textarea,
-      #lab .pad .copy {
+      #lab llm-sans textarea,
+      #lab llm-sans .copy {
         padding: 10px clamp(20px, 3vw, 44px);
       }
       .panel {
@@ -302,10 +302,10 @@
     ></section>
 
     <section id="lab" style="--back: #f4f1ea; --ink: #14130f">
-      <div class="pad">
+      <llm-sans>
         <textarea class="llm" aria-label="Type here" spellcheck="false" autocomplete="off">
 The quick brown fox jumped over the lazy dog. I want to </textarea>
-      </div>
+      </llm-sans>
       <div class="panel">
         <div id="mine"><h2 class="llm">What you type</h2></div>
         <div id="its"><h2 class="llm">What it guesses</h2></div>
@@ -377,7 +377,7 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
     </section>
 
     <script type="module">
-      import { ghostText } from '../ghost.js?v=9';
+      import '../llm-sans.js?v=10';
 
       const $ = (s) => document.querySelector(s);
       const make = (tag, className = '', text = '') => {
@@ -389,7 +389,11 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
       // Rounded, so letters at almost the same setting share one, which is much less work for the browser.
       const STEP = { wght: 10, wdth: 1, slnt: 0.5, SERF: 2, WRDS: 1, GINK: 2, GWGT: 10, GWDT: 1, GSLN: 0.5, GSRF: 2 };
       const set = (e, values) => {
-        for (const k in values) e.style.setProperty(`--${k}`, Math.round(values[k] / (STEP[k] ?? 1)) * (STEP[k] ?? 1));
+        for (const k in values) {
+          const step = STEP[k.replace('guess-', '')] ?? 1;
+          if (values[k] === null) e.style.removeProperty(`--${k}`);
+          else e.style.setProperty(`--${k}`, Math.round(values[k] / step) * step);
+        }
       };
       const wave = (t, seconds, shift = 0) => 0.5 - 0.5 * Math.cos((t / seconds + shift) * 2 * Math.PI);
       const between = (a, b, t) => a + (b - a) * t;
@@ -492,8 +496,8 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
         ['#ffb3d1', '#7a0019'],
       ];
       {
-        const pad = $('#lab .pad');
-        const place = ghostText(pad, $('#lab textarea'));
+        const pad = $('#lab llm-sans');
+        const place = () => pad.place();
         const sliders = {
           wght: ['Weight', 100, 400, 1000, '#mine'],
           wdth: ['Width', 25, 100, 151, '#mine'],
@@ -502,20 +506,18 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
           size: ['Size', 24, Math.min(110, Math.max(44, innerWidth / 11)), 260, '#mine'],
           WRDS: ['Words ahead', 0, 3, 12, '#its'],
           GINK: ['Ink', 0, 50, 100, '#its'],
-          GWGT: ['Weight', -300, 0, 600, '#its'],
-          GWDT: ['Width', -75, 0, 51, '#its'],
-          GSLN: ['Slant', -12, 0, 12, '#its'],
-          GSRF: ['Serif', -100, 0, 100, '#its'],
+          // null means the same as what you type. Once it's touched it stays where you put it.
+          'guess-wght': ['Weight', 100, null, 1000, '#its'],
+          'guess-wdth': ['Width', 25, null, 151, '#its'],
+          'guess-slnt': ['Slant', -12, null, 0, '#its'],
+          'guess-SERF': ['Serif', 0, null, 100, '#its'],
         };
         const now = {};
         const inputs = {};
         const show = () => {
           for (const k in now) {
-            inputs[k].value = now[k];
-            // The guess's sliders add to yours, so show them as "+200".
-            const n = Math.round(Math.abs(now[k]));
-            const adds = k[0] === 'G' && k !== 'GINK' && n;
-            inputs[k].nextElementSibling.textContent = adds ? (now[k] > 0 === (k !== 'GSLN') ? '+' : '−') + n : n;
+            inputs[k].value = now[k] ?? now[k.replace('guess-', '')];
+            inputs[k].nextElementSibling.textContent = now[k] === null ? 'same' : Math.round(Math.abs(now[k]));
           }
           set(pad, now);
           place();
@@ -526,7 +528,7 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
           const input = label.appendChild(make('input'));
           Object.assign(input, { type: 'range', min: low, max: high, step: 'any' });
           // Slant is a negative number inside the font. Leaning further should still be further right.
-          if (/slnt|GSLN/.test(k)) input.style.direction = 'rtl';
+          if (/slnt/.test(k)) input.style.direction = 'rtl';
           label.append(make('output'));
           inputs[k] = input;
           now[k] = normal;
@@ -557,12 +559,12 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
         });
         $('#shuffle').onclick = () => {
           wiggle(false);
-          for (const k of ['wght', 'wdth', 'GWGT', 'GWDT'])
+          for (const k of ['wght', 'wdth', 'guess-wght', 'guess-wdth'])
             now[k] = between(sliders[k][1], sliders[k][3], Math.random());
           now.SERF = pick([0, 0, 43, 100, 100]);
           now.slnt = pick([0, 0, -12]);
-          now.GSRF = pick([0, 100, -100]);
-          now.GSLN = pick([0, 0, -12, 12]);
+          now['guess-SERF'] = pick([null, 0, 100]);
+          now['guess-slnt'] = pick([null, 0, -12]);
           now.GINK = pick([30, 50, 50, 80]);
           colour((Math.random() * colours.length) | 0);
           show();
@@ -573,8 +575,8 @@ The quick brown fox jumped over the lazy dog. I want to </textarea>
           now.wght = between(100, 1000, wave(t, 9));
           now.wdth = between(25, 151, wave(t, 13, 0.2));
           now.SERF = 100 * wave(t, 7);
-          now.GWGT = between(-300, 600, wave(t, 5));
-          now.GSLN = between(-12, 12, wave(t, 6));
+          now['guess-wght'] = between(100, 1000, wave(t, 5));
+          now['guess-slnt'] = between(-12, 0, wave(t, 6));
           show();
         });
         Promise.all([document.fonts.load("20px 'LLM Sans'"), document.fonts.load("20px 'LLM Sans Letters'")]).then(

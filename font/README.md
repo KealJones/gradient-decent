@@ -35,7 +35,22 @@ the font puts any letter somewhere a plain Python copy of the model wouldn't.
 | words ahead | | `WRDS` 0 to 12, normally 1 |
 
 At 0 the guess matches what you type. Its sliders stop where yours do: upright text can't have a guess that leans backwards. On a web page, [`llm-sans.css`](llm-sans.css) turns them all into CSS variables
-(`--wght`, `--GWGT`...), and [`ghost.js`](ghost.js) keeps the guess at the end of a text box that wraps.
+(`--wght`, `--GWGT`...).
+
+## On a web page
+
+```html
+<script type="module" src="https://kealjones.com/gradient-decent/font/llm-sans.js"></script>
+
+<llm-sans style="--WRDS: 6; --SERF: 100"><textarea></textarea></llm-sans>
+```
+
+[`llm-sans.js`](llm-sans.js) loads the stylesheet and the font, and keeps the guess at the end of a text box that wraps. The guess matches
+what you type until you give it a look of its own with `--guess-wght`, `--guess-wdth`, `--guess-slnt` and `--guess-SERF`. Those
+take the same numbers as yours and don't add to them, unlike the font's own `G` sliders above. Style
+`<llm-sans>` like any element (background, colour, font size). The box grows with its text; to make it scroll instead, give
+`<llm-sans>` a `max-height` and `overflow-y: auto`. To host it yourself, copy `llm-sans.js`, `llm-sans.css` and the three font
+files into one folder. Both pages here use the same script.
 
 ## How the letters are made
 

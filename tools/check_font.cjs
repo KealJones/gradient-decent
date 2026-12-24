@@ -1,6 +1,6 @@
-// Checks LLM Sans in headless Chrome and WebKit (Safari's engine, though not Apple's own text shaper).
+// Checks LLM Sans in headless Chrome, WebKit and Firefox (Safari's engine, though not Apple's own text shaper).
 // Usage (from the repo root): python3 -m http.server 8000 & node tools/check_font.cjs
-const { chromium, webkit } = require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
 const page = `<style>
   @font-face { font-family: L; src: url(/font/LLMSans.ttf) }
   * { font: 24px L; caret-color: transparent; outline: 0; border: 0; margin: 0; padding: 0 }
@@ -66,6 +66,42 @@ async function check(name, browser) {
   for (const text of ['The dog', 'Hello, how are y'])
     say(Math.abs((await width(text)) - (await width(text, true))) < 0.1, `the ghost has no width: ${text}`);
 
+  // <llm-sans> on somebody else's page, with styles of its own, added late and emptied by a script.
+  const theirs = `<!doctype html><style>.theirs { font: 700 15px/normal Arial; padding: 6px 12px; border: 3px solid; }</style>
+    <script type="module" src="http://localhost:8000/font/llm-sans.js"></script><main style="width: 260px"></main>`;
+  await p.route('**/theirs.html', (r) => r.fulfill({ contentType: 'text/html', body: theirs }));
+  await p.goto('http://localhost:8000/theirs.html');
+  await p.evaluate(() => {
+    document.querySelector('main').innerHTML = '<llm-sans><textarea class="theirs"></textarea></llm-sans>';
+  });
+  await p.waitForFunction(() => document.fonts.check("20px 'LLM Sans'") && document.querySelector('.guess'));
+  await p.fill('textarea', 'I would like to know how you are doing today, and what happened to the');
+  await p.waitForTimeout(300);
+  const [value, tail] = await p.evaluate(() => [
+    document.querySelector('textarea').value,
+    document.querySelector('.guess').textContent,
+  ]);
+  say(value.endsWith('happened to the') && value.endsWith(tail) && tail, `<llm-sans> follows the text: ${tail}`);
+  if (process.env.SHOT)
+    await p.screenshot({ path: `${process.env.SHOT}_${name}.png`, clip: { x: 0, y: 0, width: 300, height: 170 } });
+  const guess = (css) =>
+    p.evaluate((c) => {
+      document.querySelector('llm-sans').style.cssText = c;
+      return getComputedStyle(document.querySelector('.guess')).fontVariationSettings.match(/"wght" (\d+)/)[1];
+    }, css);
+  const weights = [
+    await guess('--wght: 700'),
+    await guess('--wght: 700; --guess-wght: 200'),
+    await guess('--guess-wght: 200'),
+  ];
+  say(weights.join() === '700,200,200', `the guess matches until told otherwise: ${weights}`);
+  await p.evaluate(() => (document.querySelector('textarea').value = ''));
+  await p.waitForTimeout(300);
+  say(
+    (await p.evaluate(() => document.querySelector('.guess').textContent)) === '',
+    '<llm-sans> notices a script emptying it',
+  );
+
   // Draws text, and the same text with the expected ghost typed into it, and compares pixels.
   await p.goto('http://localhost:8000/font/');
   await p.waitForTimeout(500);
@@ -78,7 +114,8 @@ async function check(name, browser) {
 (async () => {
   const bad =
     (await check('chrome', await chromium.launch({ channel: 'chrome' }))) +
-    (await check('webkit', await webkit.launch()));
+    (await check('webkit', await webkit.launch())) +
+    (await check('firefox', await firefox.launch()));
   console.log(bad, 'wrong');
   process.exitCode = bad ? 1 : 0;
 })();

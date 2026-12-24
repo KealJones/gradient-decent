@@ -10,24 +10,24 @@
     />
     <link rel="stylesheet" href="../lib/page.css?v=7" />
     <!-- The whole model arrives in the font this loads. Nothing else on the page knows any words. -->
-    <link rel="stylesheet" href="llm-sans.css?v=9" />
+    <link rel="stylesheet" href="llm-sans.css?v=10" />
     <style>
       .tag.font {
         background: #f4f1ea;
       }
 
       /* ---- The text box. llm-sans.css does the rest. ---- */
-      .pad {
+      llm-sans {
         background: #f4f1ea;
         color: #14130f;
         border-radius: 8px;
         font-size: clamp(26px, 4.2vw, 40px);
         line-height: 1.3;
       }
-      .pad:focus-within {
+      llm-sans:focus-within {
         box-shadow: 0 0 0 2px var(--hot);
       }
-      .pad textarea {
+      llm-sans textarea {
         min-height: calc(5.2em + 32px); /* four lines, so the demo doesn't make the page jump */
       }
       #sheet.off textarea,
@@ -186,7 +186,7 @@
               <label>serif <input id="SERF" type="range" min="0" max="100" value="0" /><output>0</output></label>
             </div>
           </div>
-          <div id="sheet" class="pad">
+          <llm-sans id="sheet">
             <textarea
               id="box"
               class="llm"
@@ -195,7 +195,7 @@
               autocomplete="off"
               spellcheck="false"
             ></textarea>
-          </div>
+          </llm-sans>
           <p class="note">
             It's a plain text box holding only what you typed. Words ahead is a slider in the font itself, the same kind
             of thing as weight. There are ten, and <a href="specimen/">the specimen</a> shows them all off. To use it in
@@ -368,6 +368,21 @@ sub let me question' by know.ghost;
       </section>
 
       <section>
+        <h2 class="big">Put it on your own page</h2>
+        <p>Load one script, then wrap any text box. That's the whole setup, and it's what runs the box above.</p>
+        <!-- prettier-ignore -->
+        <pre>&lt;script type="module" src="https://kealjones.com/gradient-decent/font/llm-sans.js"&gt;&lt;/script&gt;
+
+&lt;llm-sans&gt;&lt;textarea&gt;&lt;/textarea&gt;&lt;/llm-sans&gt;</pre>
+        <p>
+          The script loads the font (4.2 MB) and keeps the guess at the end of the text. The text box is still yours: it
+          works in forms, and its value is only what was typed. It grows to fit the text. The sliders are CSS variables,
+          so <code>&lt;llm-sans style="--WRDS: 6; --SERF: 100"&gt;</code> guesses six words ahead, in a serif.
+          <a href="https://github.com/KealJones/gradient-decent/blob/main/font/README.md#the-sliders">All ten</a>.
+        </p>
+      </section>
+
+      <section>
         <h2 class="big">What's true about it</h2>
         <ul class="says">
           <li>
@@ -403,11 +418,11 @@ sub let me question' by know.ghost;
     </main>
 
     <script type="module">
-      import { ghostText } from './ghost.js?v=9';
+      import './llm-sans.js?v=10';
 
       const $ = (id) => document.getElementById(id);
       const box = $('box');
-      const place = ghostText($('sheet'), box);
+      const place = () => $('sheet').place();
 
       // Every slider is one of the font's own. The font does the rest.
       const sliders = $('dials').querySelectorAll('input');
